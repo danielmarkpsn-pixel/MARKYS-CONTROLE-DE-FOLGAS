@@ -453,6 +453,20 @@ def parse_import_schedule(hours, shift):
         match = re.search(r"\b(INTEGRAL|MANHÃ|MANHA|MATUTINO|TARDE|VESPERTINO|NOITE|NOTURNO)\s*(\d{1,2})\s*H\b", schedule)
         if match:
             return int(match.group(2)), aliases[match.group(1)]
+        leading_hours = re.match(r"^(\d{1,2})\s*H\b", schedule)
+        if leading_hours and int(leading_hours.group(1)) in (40, 44, 45):
+            return int(leading_hours.group(1)), "INTEGRAL"
+        # Expediente dividido em dois períodos, de segunda a sexta.
+        clock = r"(\d{1,2}):(\d{2})(?::\d{2})?\s*H?"
+        periods = re.fullmatch(r"(?:HORA\s+DE\s+TRABALHO\s*)?\(\s*" + clock + r"\s*(?:A|[-–])\s*" + clock + r"\s*(?:E|[-–])\s*" + clock + r"\s*(?:A|[-–])\s*" + clock + r"\s*\)", schedule)
+        if periods:
+            parts = [int(n) for n in periods.groups()]
+            if all(0 <= parts[i] <= 23 and 0 <= parts[i+1] <= 59 for i in range(0,8,2)):
+                start, end, restart, finish = [parts[i]*60+parts[i+1] for i in range(0,8,2)]
+                if start < end <= restart < finish:
+                    weekly = ((end-start)+(finish-restart))*5
+                    if weekly % 60 == 0 and weekly//60 in (40,44,45):
+                        return weekly//60, "INTEGRAL"
     return hours, aliases.get(shift, shift)
 
 IMPORT_HEADERS = ("NOME", "NASCIMENTO", "CATEGORIA", "CARGA SEMANAL", "TURNO", "MATRÍCULA")
