@@ -548,3 +548,5 @@ body:has(#app-content:not(.hidden)) > .developer-credit{display:block;flex:0 0 a
 
 /* Rodape integral turquesa, sem linha divisoria */
 body:has(#app-content:not(.hidden)) > .developer-credit{display:flex!important;align-items:center;justify-content:center;align-self:stretch;width:100%!important;max-width:none!important;min-width:0;margin:0!important;padding:8px 12px!important;border:0!important;background:#65cfc2!important;color:#142d49!important;text-align:center!important;box-sizing:border-box;box-shadow:none!important}
+
+.app-sidebar .direct-menu{display:flex;flex-direction:column;gap:12px;border:0;padding:0}.app-sidebar .nav-svg{display:flex;align-items:center;justify-content:center;flex:0 0 28px;width:28px;height:28px}.app-sidebar .nav-svg img,.app-sidebar .nav-svg svg{width:28px!important;height:28px!important;object-fit:contain;filter:none!important}.account-avatar{background:transparent;flex:0 0 28px;width:28px;height:28px}.account-avatar img{width:28px;height:28px;object-fit:contain}.sidebar-account #logout svg{width:28px;height:28px;flex-shrink:0}
