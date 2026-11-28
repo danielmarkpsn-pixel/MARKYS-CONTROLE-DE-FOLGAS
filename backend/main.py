@@ -444,6 +444,12 @@ def parse_import_schedule(hours, shift):
     shift = str(shift or "").strip().upper()
     for value in (hours, shift):
         schedule = str(value or "").strip().upper()
+        # Jornadas administrativas com carga semanal no início.
+        leading = re.match(r"^(\d{1,2})\s*H\s+SEG\s*[-–]\s*SEX\b", schedule)
+        if leading:
+            return int(leading.group(1)), "INTEGRAL"
+        if re.fullmatch(r"HORA\s+DE\s+TRABALHO\s*\(\s*0?8:00\s*[-–]\s*12:00\s+E\s+13:00\s*[-–]\s*17:00\s*\)", schedule):
+            return 40, "INTEGRAL"
         match = re.search(r"\b(INTEGRAL|MANHÃ|MANHA|MATUTINO|TARDE|VESPERTINO|NOITE|NOTURNO)\s*(\d{1,2})\s*H\b", schedule)
         if match:
             return int(match.group(2)), aliases[match.group(1)]
@@ -458,7 +464,7 @@ def build_employee_template():
     sheet.append(IMPORT_HEADERS)
     sheet.freeze_panes = "A2"
     from openpyxl.comments import Comment
-    sheet["D1"].comment = Comment("Informe 40 ou INTEGRAL 40H (08:00 A 12:00 - 13:00 A 17:00). No formato completo, deixe TURNO vazio.", "MARKYS")
+    sheet["D1"].comment = Comment("Informe 40 ou INTEGRAL 40H (08:00 A 12:00 - 13:00 A 17:00). Também aceita 44H SEG-SEX (...) e HORA DE TRABALHO (08:00-12:00 E 13:00-17:00). No formato completo, deixe TURNO vazio.", "MARKYS")
     for column, width in zip("ABCDEF", (42, 20, 32, 20, 20, 22)):
         sheet.column_dimensions[column].width = width
     for row in range(2, 1002):
