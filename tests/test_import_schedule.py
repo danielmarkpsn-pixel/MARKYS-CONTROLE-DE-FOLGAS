@@ -14,3 +14,11 @@ from backend.main import parse_import_schedule
 def test_schedule(text,hours,shift):
     assert parse_import_schedule(text,"") == (hours,shift)
     assert parse_import_schedule(None,text) == (hours,shift)
+
+@pytest.mark.parametrize("text,hours", [
+    ("44H SEG-SEX (36H 8-12/13-17 E 8-12)+4H AT.EDUC.+4H AT.AUTODIRIGIDA", 44),
+    ("HORA DE TRABALHO (08:00-12:00 E 13:00-17:00)", 40),
+])
+def test_administrative_schedule(text,hours):
+    assert parse_import_schedule(text, "") == (hours, "INTEGRAL")
+    assert parse_import_schedule(None, text) == (hours, "INTEGRAL")
