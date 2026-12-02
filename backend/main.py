@@ -23,6 +23,8 @@ APP_ENV = os.getenv("APP_ENV", "development").lower()
 CONFIGURED_APP_SECRET_KEY = os.getenv("APP_SECRET_KEY")
 APP_SECRET_KEY = CONFIGURED_APP_SECRET_KEY or secrets.token_urlsafe(32)
 if APP_ENV == "production":
+    if len(os.getenv("MARKYS_UNIT_NAME", "").strip()) < 2:
+        raise RuntimeError("Configure MARKYS_UNIT_NAME com o nome da unidade.")
     if not CONFIGURED_APP_SECRET_KEY or len(CONFIGURED_APP_SECRET_KEY) < 32 or CONFIGURED_APP_SECRET_KEY.startswith("SUBSTITUA_"):
         raise RuntimeError("Defina APP_SECRET_KEY persistente com pelo menos 32 caracteres aleatórios.")
     if not os.getenv("DATABASE_URL", "").startswith(("postgresql://", "postgresql+psycopg://")):
@@ -245,6 +247,9 @@ def health():
 
 @app.get("/api/unit")
 def get_unit():
+    if APP_ENV == "production":
+        name = os.getenv("MARKYS_UNIT_NAME", "").strip()
+        return {"configured": bool(name), "name": name or None}
     config_path = DATA_DIR / "unit.json"
     if not config_path.exists():
         return {"configured": False, "name": None}
@@ -261,6 +266,8 @@ class UnitSetupIn(BaseModel):
 
 @app.post("/api/unit")
 def save_unit(payload: UnitSetupIn):
+    if APP_ENV == "production":
+        raise HTTPException(403, "A unidade online é configurada pelo administrador do servidor.")
     import json
     import re
     config_path = DATA_DIR / "unit.json"
@@ -296,6 +303,8 @@ def normalize_cpf(value: str) -> str:
 
 @app.post("/api/auth/register", status_code=201)
 def register(payload: RegistrationIn, request: Request, db: Session = Depends(get_db)):
+    if APP_ENV == "production":
+        raise HTTPException(403, "Solicite seu acesso ao administrador.")
     cpf = normalize_cpf(payload.cpf)
     if payload.password != payload.confirm_password:
         raise HTTPException(422, "As senhas não conferem.")
