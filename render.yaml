@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: markys-controle-de-folgas
+    runtime: python
+    branch: online
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: COOKIE_HTTPS_ONLY
+        value: "true"
+      - key: APP_SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_USERNAME
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: MARKYS_UNIT_NAME
+        sync: false
