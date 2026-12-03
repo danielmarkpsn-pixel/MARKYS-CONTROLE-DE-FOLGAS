@@ -25,10 +25,11 @@ def prepare_multiunit_schema(engine, initial_unit_name):
                 initial_unit_id INTEGER NOT NULL REFERENCES access_units(id)
             )
         """))
+        conn.execute(text("ALTER TABLE access_units ALTER COLUMN active SET DEFAULT TRUE"))
         initial = conn.execute(text("SELECT initial_unit_id FROM multiunit_migration WHERE id=1")).scalar_one_or_none()
         if initial is None:
             initial = conn.execute(text("""
-                INSERT INTO access_units(name) VALUES (:name)
+                INSERT INTO access_units(name, active) VALUES (:name, TRUE)
                 ON CONFLICT(name) DO UPDATE SET name=EXCLUDED.name RETURNING id
             """), {"name": name}).scalar_one()
             conn.execute(text("INSERT INTO multiunit_migration(id, initial_unit_id) VALUES (1, :unit)"), {"unit": initial})
