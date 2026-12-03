@@ -550,3 +550,28 @@ body:has(#app-content:not(.hidden)) > .developer-credit{display:block;flex:0 0 a
 body:has(#app-content:not(.hidden)) > .developer-credit{display:flex!important;align-items:center;justify-content:center;align-self:stretch;width:100%!important;max-width:none!important;min-width:0;margin:0!important;padding:8px 12px!important;border:0!important;background:#65cfc2!important;color:#142d49!important;text-align:center!important;box-sizing:border-box;box-shadow:none!important}
 
 .app-sidebar .direct-menu{display:flex;flex-direction:column;gap:12px;border:0;padding:0}.app-sidebar .nav-svg{display:flex;align-items:center;justify-content:center;flex:0 0 28px;width:28px;height:28px}.app-sidebar .nav-svg img,.app-sidebar .nav-svg svg{width:28px!important;height:28px!important;object-fit:contain;filter:none!important}.account-avatar{background:transparent;flex:0 0 28px;width:28px;height:28px}.account-avatar img{width:28px;height:28px;object-fit:contain}.sidebar-account #logout svg{width:28px;height:28px;flex-shrink:0}
+
+/* Expansão: mantém a identidade visual e limita os ajustes aos novos módulos. */
+.panel[id^="exp-"]{min-width:0;color:#142d49}
+.panel[id^="exp-"] h2{font-size:24px;margin:0 0 14px}
+.panel[id^="exp-"] h3{font-size:16px;margin:20px 0 10px;color:#142d49}
+.panel[id^="exp-"] .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;align-items:end;padding:14px;background:#f5fbfa;border:1px solid #d2e9e5;border-radius:12px}
+.panel[id^="exp-"] label{font-size:12px;font-weight:600;min-width:0}
+.panel[id^="exp-"] input,.panel[id^="exp-"] select,.panel[id^="exp-"] textarea{width:100%;min-width:0;box-sizing:border-box;font-size:13px;min-height:36px}
+.panel[id^="exp-"] button{font-size:12px;min-height:34px}
+.panel[id^="exp-"] .table-wrap{max-width:100%;overflow:auto;margin:12px 0;border-radius:10px}
+.panel[id^="exp-"] table{width:100%;font-size:12px;border-collapse:collapse}
+.panel[id^="exp-"] th{background:#087f75;color:white;text-align:left;white-space:normal}
+.panel[id^="exp-"] td,.panel[id^="exp-"] th{padding:9px;vertical-align:middle}
+.panel[id^="exp-"] td{overflow-wrap:anywhere}
+.panel[id^="exp-"] tbody tr:nth-child(even){background:#f1faf8}
+.panel[id^="exp-"] td button{margin:2px;white-space:nowrap}
+.exp-status:empty{display:none}
+.exp-status{padding:10px;border-radius:8px;background:#e2f5f1;overflow-wrap:anywhere}
+#exp-return{display:block;padding:10px;background:white;border:1px solid #d2e9e5;border-radius:8px}
+#exp-calendar-grid{gap:5px!important}
+#exp-calendar-grid>strong{text-align:center;font-size:11px;padding:8px 0}
+#exp-calendar-grid button{display:flex;flex-wrap:wrap;align-content:flex-start;justify-content:flex-start;gap:3px;padding:8px;min-width:0;background:#f5fbfa;border:1px solid #d2e9e5;color:#142d49}
+#exp-calendar-grid button[aria-pressed="true"]{background:#d9f3ef;border-color:#087f75;outline:2px solid #087f75}
+.exp-calendar-legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;margin:10px 0}
+@media(max-width:700px){body:has(#app-content:not(.hidden)) main{grid-template-columns:72px minmax(0,1fr)}body .app-sidebar .tab{font-size:0;justify-content:center;padding:8px 4px}body .sidebar-account .status,body .sidebar-account #logout span{display:none}.workspace{padding:8px}.panel[id^="exp-"] .form-grid{padding:10px;grid-template-columns:minmax(0,1fr)}#exp-calendar-grid button{padding:3px;min-height:44px!important}#exp-calendar-grid>strong{font-size:9px}}
