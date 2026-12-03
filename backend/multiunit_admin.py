@@ -30,7 +30,7 @@ def build_multiunit_admin_router(admin_user, normalize_cpf, hash_password, audit
             raise HTTPException(422, "Informe o nome da unidade.")
         try:
             row = db.execute(text(
-                "INSERT INTO access_units(name) VALUES (:name) RETURNING id, name, active"
+                "INSERT INTO access_units(name, active) VALUES (:name, TRUE) RETURNING id, name, active"
             ), {"name": name}).mappings().one()
             result = dict(row)
             for name, description, validity in (
