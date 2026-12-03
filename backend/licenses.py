@@ -31,7 +31,9 @@ def build_router(current_user, operational_user, employee_scope, audit):
         employee=scoped_employee(db,payload.employee_id,unit)
         kind=payload.kind
         if kind=="MÉDICA" and payload.certificate_date is None:
-            raise HTTPException(422,"Informe a data do atestado.")
+            raise HTTPException(422,"Informe a data do documento.")
+        if payload.certificate_date and payload.start_date < payload.certificate_date:
+            raise HTTPException(422,"O início da licença não pode ser anterior à data do documento.")
         if kind=="OUTRA":
             kind=(payload.other_kind or "").strip().upper()
             if not kind: raise HTTPException(422,"Informe o tipo de licença.")
