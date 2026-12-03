@@ -51,6 +51,26 @@ def build_multiunit_admin_router(admin_user, normalize_cpf, hash_password, audit
             db.rollback()
             raise HTTPException(409, "Esta unidade já existe.")
 
+    @router.delete("/units/{unit_id}")
+    def delete_unit(unit_id:int, request:Request, user=Depends(admin_user), db:Session=Depends(get_db)):
+        unit=db.execute(text("SELECT name FROM access_units WHERE id=:id FOR UPDATE"),{"id":unit_id}).scalar_one_or_none()
+        if unit is None:
+            raise HTTPException(404,"Unidade não encontrada.")
+        if db.execute(text("SELECT 1 FROM multiunit_migration WHERE initial_unit_id=:id"),{"id":unit_id}).first():
+            raise HTTPException(409,"A unidade original do sistema não pode ser excluída.")
+        for table in ("users","employees","leave_grants","leave_history","leave_limits","audit_logs","bank_hour_entries","vacation_periods","vacation_requests","vacation_allocations","employee_licenses","calendar_notices"):
+            if db.execute(text(f"SELECT 1 FROM {table} WHERE access_unit_id=:id LIMIT 1"),{"id":unit_id}).first():
+                raise HTTPException(409,"Unidade possui registros vinculados e não pode ser excluída.")
+        try:
+            db.execute(text("DELETE FROM leave_types WHERE access_unit_id=:id"),{"id":unit_id})
+            db.execute(text("DELETE FROM access_units WHERE id=:id"),{"id":unit_id})
+            audit(db,request,"DELETE","access_unit",unit_id,unit)
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409,"Unidade possui vínculos que impedem a exclusão.")
+        return {"ok":True}
+
     @router.post("/accounts", status_code=201)
     def create_account(payload: AccountIn, request: Request, user=Depends(admin_user), db: Session=Depends(get_db)):
         cpf = normalize_cpf(payload.cpf)
