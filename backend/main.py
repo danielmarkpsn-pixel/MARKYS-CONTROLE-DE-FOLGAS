@@ -830,6 +830,8 @@ def list_history(request: Request, month: int | None = None, year: int | None = 
 @app.post("/api/history", status_code=201)
 def use_leave(payload: UseIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     unit_id = employee_scope(db, request, user)
+    # Serialize limit changes and scheduling within this unit.
+    db.execute(text("SELECT id FROM access_units WHERE id=:unit FOR UPDATE"), {"unit": unit_id})
     grant = db.scalar(select(LeaveGrant).where(LeaveGrant.access_unit_id == unit_id).where(LeaveGrant.id == payload.grant_id).with_for_update())
     if not grant: raise HTTPException(404, "Crédito de folga não encontrado.")
     leave_type = db.scalar(select(LeaveType).where(LeaveType.id == grant.leave_type_id, LeaveType.access_unit_id == unit_id))
@@ -879,6 +881,8 @@ def list_limits(request: Request, user: User = Depends(current_user), db: Sessio
 @app.post("/api/limits")
 def save_limit(payload: LimitIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     unit_id = employee_scope(db, request, user)
+    # Serialize limit changes and scheduling within this unit.
+    db.execute(text("SELECT id FROM access_units WHERE id=:unit FOR UPDATE"), {"unit": unit_id})
     item = db.scalar(select(LeaveLimit).where(LeaveLimit.access_unit_id == unit_id).where(LeaveLimit.category == payload.category.strip()))
     if payload.daily_limit is None:
         if item:
