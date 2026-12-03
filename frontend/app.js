@@ -147,6 +147,13 @@ async function refresh() {
   fillDatalist("#history-category-codes",lookups.cbos.map(x=>x.category).concat(employees.map(x=>x.category)));
   if(window.__role==="admin") {
     const [users,audit,units]=await Promise.all([api("/api/users"),api("/api/audit"),api("/api/admin/units")]);
+    table("#access-unit-list",["Unidade","Situação","Ações"],units.map(u=>[u.name,u.active?"Ativa":"Inativa","Excluir"]));
+    $("#access-unit-list").querySelectorAll("tbody tr").forEach((tr,i)=>{
+      const unit=units[i];const td=tr.lastElementChild;td.textContent="";
+      const button=document.createElement("button");button.type="button";button.className="secondary danger-button";button.textContent="Excluir";
+      button.onclick=async()=>{if(!confirm("Excluir definitivamente a unidade "+unit.name+"? Somente unidades sem registros podem ser excluídas."))return;try{await api("/api/admin/units/"+unit.id,{method:"DELETE"});location.reload()}catch(e){alert(e.message)}};
+      td.append(button);
+    });
     const unitNames=new Map(units.map(u=>[u.id,u.name]));
     table("#user-list",["ID","CPF / Usuário","Perfil","Unidade","Ativo","Criado em","Ações"],users.map(u=>[u.id,u.username,u.role,u.role==="admin"?"Todas as unidades":(unitNames.get(u.access_unit_id)||"Sem unidade"),u.active?"Sim":"Não",u.created_at,"Gerenciar"]));
     $("#user-list")?.querySelectorAll("tbody tr").forEach((tr,i)=>{
