@@ -11,7 +11,7 @@ from pydantic import ValidationError
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from sqlalchemy import select, func
+from sqlalchemy import select, func, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
@@ -34,6 +34,15 @@ if APP_ENV == "production":
 
 Base.metadata.create_all(bind=engine)
 upgrade_legacy_schema(engine)
+if engine.dialect.name != "postgresql":
+    raise RuntimeError("A branch multiunidades exige PostgreSQL de homologação.")
+with engine.connect() as conn:
+    if not conn.execute(text("SELECT to_regclass('multiunit_migration')")).scalar():
+        raise RuntimeError("Execute a migração multiunidades aprovada antes de iniciar.")
+    if not conn.execute(text("SELECT count(*) FROM multiunit_migration WHERE id=1")).scalar():
+        raise RuntimeError("Migração multiunidades não inicializada.")
+    if conn.execute(text("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='employees' AND column_name='access_unit_id' AND is_nullable='NO'")).scalar() != 1:
+        raise RuntimeError("Migração multiunidades incompleta.")
 app = FastAPI(title="MARKYS — Controle de Folgas", version="0.4.0",
               description="Aplicação independente baseada nas regras identificadas no projeto de exemplo.")
 app.add_middleware(SessionMiddleware, secret_key=APP_SECRET_KEY,
@@ -69,6 +78,8 @@ def audit(db: Session, request: Request, action: str, entity: str, entity_id: in
 
 @app.on_event("startup")
 def seed_default_leave_types():
+    # Defaults are initialized per unit by the migration and unit creation.
+    return
     defaults = [
         ("Ação", "Folga por participação em ação", 45),
         ("TRE", "Folga relacionada ao TRE", 1825),
@@ -367,7 +378,9 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
         db.commit()
         raise HTTPException(429, "Muitas tentativas. Aguarde 15 minutos antes de tentar novamente.")
     login_name = payload.username.strip()
-    if login_name.lower() == "admin":
+    if login_name == os.getenv("ADMIN_USERNAME", "").strip():
+        pass
+    elif login_name.lower() == "admin":
         login_name = "admin"
     else:
         login_name = "".join(ch for ch in login_name if ch.isdigit()) if any(ch.isdigit() for ch in login_name) else login_name
@@ -397,7 +410,7 @@ def logout(request: Request):
 
 @app.get("/api/users")
 def list_users(user: User = Depends(admin_user), db: Session = Depends(get_db)):
-    return [{"id":x.id,"username":x.username,"role":x.role,"active":x.active,"created_at":x.created_at.isoformat()}
+    return [{"id":x.id,"username":x.username,"role":x.role,"active":x.active,"access_unit_id":x.access_unit_id,"created_at":x.created_at.isoformat()}
             for x in db.scalars(select(User).order_by(User.username)).all()]
 
 @app.post("/api/users", status_code=201)
