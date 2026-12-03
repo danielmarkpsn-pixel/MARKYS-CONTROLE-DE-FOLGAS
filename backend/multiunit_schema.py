@@ -42,3 +42,35 @@ def prepare_multiunit_schema(engine, initial_unit_name):
         # No automatic assignment of existing records: the operator must verify
         # their provenance and explicitly approve the mapping before activation.
         return initial
+
+
+def migrate_verified_single_unit(engine, initial_unit_name, owner_username):
+    """Explicit operator-approved migration; all legacy data must belong to one unit."""
+    initial = prepare_multiunit_schema(engine, initial_unit_name)
+    with engine.begin() as conn:
+        conn.execute(text("SELECT pg_advisory_xact_lock(72631041)"))
+        if conn.execute(text("SELECT count(*) FROM access_units")).scalar_one() != 1:
+            raise RuntimeError("Migração inicial exige exatamente uma unidade.")
+        for table in ("employees", "leave_types", "leave_grants", "leave_history", "leave_limits", "bank_hour_entries"):
+            conn.execute(text(f"UPDATE {table} SET access_unit_id=:unit WHERE access_unit_id IS NULL"), {"unit": initial})
+            conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN access_unit_id SET NOT NULL"))
+        conn.execute(text("UPDATE users SET access_unit_id=:unit WHERE access_unit_id IS NULL AND username<>:owner"), {"unit": initial, "owner": owner_username})
+        conn.execute(text("UPDATE audit_logs SET access_unit_id=:unit WHERE access_unit_id IS NULL"), {"unit": initial})
+        # Replace global uniqueness with per-unit uniqueness for operational fields.
+        for table, column in (("employees","registration"),("employees","cpf"),("employees","email"),("leave_types","name"),("leave_limits","category")):
+            inspector = inspect(conn)
+            for constraint in inspector.get_unique_constraints(table):
+                if constraint["column_names"] == [column]:
+                    quoted = conn.dialect.identifier_preparer.quote(constraint["name"])
+                    conn.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT {quoted}"))
+            for index in inspect(conn).get_indexes(table):
+                if index.get("unique") and index["column_names"] == [column] and not index.get("duplicates_constraint"):
+                    quoted = conn.dialect.identifier_preparer.quote(index["name"])
+                    conn.execute(text(f"DROP INDEX {quoted}"))
+            conn.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS uq_{table}_unit_{column} ON {table}(access_unit_id, {column})"))
+        for child, parent, field in (("leave_grants","employees","employee_id"),("leave_grants","leave_types","leave_type_id"),("leave_history","employees","employee_id"),("leave_history","leave_grants","grant_id"),("bank_hour_entries","employees","employee_id")):
+            conn.execute(text(f"CREATE UNIQUE INDEX IF NOT EXISTS uq_{parent}_id_unit ON {parent}(id, access_unit_id)"))
+            name = f"fk_{child}_{field}_unit"
+            if not any(fk["name"] == name for fk in inspect(conn).get_foreign_keys(child)):
+                conn.execute(text(f"ALTER TABLE {child} ADD CONSTRAINT {name} FOREIGN KEY ({field}, access_unit_id) REFERENCES {parent}(id, access_unit_id)"))
+    return initial
