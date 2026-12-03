@@ -51,24 +51,40 @@ def build_multiunit_admin_router(admin_user, normalize_cpf, hash_password, audit
             db.rollback()
             raise HTTPException(409, "Esta unidade já existe.")
 
-    @router.delete("/units/{unit_id}")
-    def delete_unit(unit_id:int, request:Request, user=Depends(admin_user), db:Session=Depends(get_db)):
-        unit=db.execute(text("SELECT name FROM access_units WHERE id=:id FOR UPDATE"),{"id":unit_id}).scalar_one_or_none()
-        if unit is None:
-            raise HTTPException(404,"Unidade não encontrada.")
-        if db.execute(text("SELECT 1 FROM multiunit_migration WHERE initial_unit_id=:id"),{"id":unit_id}).first():
-            raise HTTPException(409,"A unidade original do sistema não pode ser excluída.")
-        for table in ("users","employees","leave_grants","leave_history","leave_limits","audit_logs","bank_hour_entries","vacation_periods","vacation_requests","vacation_allocations","employee_licenses","calendar_notices"):
-            if db.execute(text(f"SELECT 1 FROM {table} WHERE access_unit_id=:id LIMIT 1"),{"id":unit_id}).first():
-                raise HTTPException(409,"Unidade possui registros vinculados e não pode ser excluída.")
+    @router.put("/units/{unit_id}")
+    def rename_unit(unit_id:int,payload:UnitIn,request:Request,user=Depends(admin_user),db:Session=Depends(get_db)):
+        name=" ".join(payload.name.split()).upper()
+        if len(name)<2: raise HTTPException(422,"Informe o nome da unidade.")
         try:
-            db.execute(text("DELETE FROM leave_types WHERE access_unit_id=:id"),{"id":unit_id})
-            db.execute(text("DELETE FROM access_units WHERE id=:id"),{"id":unit_id})
-            audit(db,request,"DELETE","access_unit",unit_id,unit)
+            row=db.execute(text("UPDATE access_units SET name=:name WHERE id=:id RETURNING id"),{"name":name,"id":unit_id}).first()
+            if row is None: raise HTTPException(404,"Unidade não encontrada.")
+            audit(db,request,"UPDATE","access_unit",unit_id,name)
             db.commit()
         except IntegrityError:
             db.rollback()
-            raise HTTPException(409,"Unidade possui vínculos que impedem a exclusão.")
+            raise HTTPException(409,"Esta unidade já existe.")
+        return {"ok":True}
+
+    @router.delete("/units/{unit_id}")
+    def delete_unit(unit_id:int, request:Request, confirmation:str="", user=Depends(admin_user), db:Session=Depends(get_db)):
+        db.execute(text("SELECT pg_advisory_xact_lock(72631041)"))
+        unit=db.execute(text("SELECT name FROM access_units WHERE id=:id FOR UPDATE"),{"id":unit_id}).scalar_one_or_none()
+        if unit is None: raise HTTPException(404,"Unidade não encontrada.")
+        if confirmation!=unit: raise HTTPException(422,"Confirme o nome exato da unidade.")
+        replacement=db.execute(text("SELECT id FROM access_units WHERE id<>:id AND active=TRUE ORDER BY id LIMIT 1 FOR UPDATE"),{"id":unit_id}).scalar_one_or_none()
+        if replacement is None: raise HTTPException(409,"Cadastre outra unidade antes de excluir a última unidade ativa.")
+        try:
+            for table in ("vacation_allocations","vacation_requests","vacation_periods","employee_licenses","calendar_notices","leave_history","bank_hour_entries","leave_grants","leave_limits","employees","leave_types","users"):
+                db.execute(text(f"DELETE FROM {table} WHERE access_unit_id=:id"),{"id":unit_id})
+            db.execute(text("UPDATE audit_logs SET access_unit_id=NULL WHERE access_unit_id=:id"),{"id":unit_id})
+            db.execute(text("UPDATE multiunit_migration SET initial_unit_id=:replacement WHERE initial_unit_id=:id"),{"id":unit_id,"replacement":replacement})
+            db.execute(text("DELETE FROM access_units WHERE id=:id"),{"id":unit_id})
+            audit(db,request,"DELETE","access_unit",unit_id,unit)
+            db.commit()
+            if request.session.get("selected_unit_id")==unit_id: request.session["selected_unit_id"]=replacement
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409,"Não foi possível excluir os vínculos da unidade.")
         return {"ok":True}
 
     @router.post("/accounts", status_code=201)
