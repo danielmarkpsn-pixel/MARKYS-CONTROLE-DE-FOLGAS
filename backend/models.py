@@ -120,6 +120,7 @@ class Employee(Base):
 
 class LeaveType(Base):
     __tablename__ = "leave_types"
+    access_unit_id: Mapped[int | None] = mapped_column(ForeignKey("access_units.id"), index=True, nullable=True)
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(100), unique=True, index=True)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -128,6 +129,7 @@ class LeaveType(Base):
 
 class LeaveGrant(Base):
     __tablename__ = "leave_grants"
+    access_unit_id: Mapped[int | None] = mapped_column(ForeignKey("access_units.id"), index=True, nullable=True)
     id: Mapped[int] = mapped_column(primary_key=True)
     employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
     leave_type_id: Mapped[int] = mapped_column(ForeignKey("leave_types.id"), index=True)
@@ -142,6 +144,7 @@ class LeaveGrant(Base):
 
 class LeaveHistory(Base):
     __tablename__ = "leave_history"
+    access_unit_id: Mapped[int | None] = mapped_column(ForeignKey("access_units.id"), index=True, nullable=True)
     __table_args__ = (UniqueConstraint("employee_id", "leave_date", name="uq_employee_leave_date"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
@@ -157,12 +160,14 @@ class LeaveHistory(Base):
 
 class LeaveLimit(Base):
     __tablename__ = "leave_limits"
+    access_unit_id: Mapped[int | None] = mapped_column(ForeignKey("access_units.id"), index=True, nullable=True)
     id: Mapped[int] = mapped_column(primary_key=True)
     category: Mapped[str] = mapped_column(String(100), unique=True, index=True)
     daily_limit: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
 class User(Base):
     __tablename__ = "users"
+    access_unit_id: Mapped[int | None] = mapped_column(ForeignKey("access_units.id"), index=True, nullable=True)
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(256))
@@ -178,6 +183,7 @@ class LoginAttempt(Base):
 
 class AuditLog(Base):
     __tablename__ = "audit_logs"
+    access_unit_id: Mapped[int | None] = mapped_column(ForeignKey("access_units.id"), index=True, nullable=True)
     id: Mapped[int] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(80), index=True)
     action: Mapped[str] = mapped_column(String(80), index=True)
@@ -189,6 +195,7 @@ class AuditLog(Base):
 
 class BankHourEntry(Base):
     __tablename__ = "bank_hour_entries"
+    access_unit_id: Mapped[int | None] = mapped_column(ForeignKey("access_units.id"), index=True, nullable=True)
     id: Mapped[int] = mapped_column(primary_key=True)
     employee_id: Mapped[int] = mapped_column(ForeignKey("employees.id"), index=True)
     entry_date: Mapped[date] = mapped_column(Date, index=True)
