@@ -52,8 +52,15 @@ class Team(Base):
     ine: Mapped[str] = mapped_column(String(10), primary_key=True)
     name: Mapped[str] = mapped_column("nome", String(50))
 
+class AccessUnit(Base):
+    __tablename__ = "access_units"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(255), unique=True)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+
 class Employee(Base):
     __tablename__ = "employees"
+    access_unit_id: Mapped[int | None] = mapped_column(ForeignKey("access_units.id"), index=True, nullable=True)
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(160), index=True)
     registration: Mapped[str | None] = mapped_column(String(60), unique=True, nullable=True)
