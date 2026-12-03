@@ -122,5 +122,25 @@ jobs:
                       response = worker.get(path)
                       assert response.status_code == 200, response.text
                       assert name in response.text and foreign_name not in response.text, path
+              for i, worker in enumerate(workers):
+                  response = worker.post("/api/limits",json={"category":"TESTE","daily_limit":i+1})
+                  assert response.status_code == 200, response.text
+              for i, worker in enumerate(workers):
+                  response = worker.get("/api/limits")
+                  assert response.status_code == 200, response.text
+                  assert next(x["daily_limit"] for x in response.json() if x["category"]=="TESTE")==i+1
+                  from io import BytesIO
+                  from openpyxl import Workbook
+                  from backend.main import IMPORT_HEADERS
+                  book = Workbook()
+                  book.active.append(list(IMPORT_HEADERS))
+                  book.active.append(["IMPORTADO TESTE","01/01/1990","TESTE",40,"INTEGRAL","IMPORT-001"])
+                  stream = BytesIO()
+                  book.save(stream)
+                  response = worker.post("/api/employee-import?confirm=true",content=stream.getvalue())
+                  assert response.status_code == 200, response.text
+                  assert response.json()["created"] == 1, response.text
+                  employees = worker.get("/api/employees").json()
+                  assert len(employees)==2 and any(e["name"]=="IMPORTADO TESTE" for e in employees), employees
                   worker.close()
           PY
