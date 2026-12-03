@@ -52,6 +52,18 @@ def migrate_verified_single_unit(engine, initial_unit_name, owner_username):
         conn.execute(text("SELECT pg_advisory_xact_lock(72631041)"))
         if conn.execute(text("SELECT count(*) FROM access_units")).scalar_one() != 1:
             raise RuntimeError("Migração inicial exige exatamente uma unidade.")
+        for name, description, validity in (
+            ("Ação", "Folga por participação em ação", 45),
+            ("TRE", "Folga relacionada ao TRE", 1825),
+            ("Campanha", "Folga por campanha", 45),
+            ("Natalícia", "Folga natalícia", 365),
+            ("Doação de Sangue", "Folga por doação de sangue", 45),
+        ):
+            conn.execute(text("""
+                INSERT INTO leave_types(name, description, days_validity, active, access_unit_id)
+                SELECT :name, :description, :validity, TRUE, :unit
+                WHERE NOT EXISTS (SELECT 1 FROM leave_types WHERE name=:name AND (access_unit_id IS NULL OR access_unit_id=:unit))
+            """), {"name":name,"description":description,"validity":validity,"unit":initial})
         for table in ("employees", "leave_types", "leave_grants", "leave_history", "leave_limits", "bank_hour_entries"):
             conn.execute(text(f"UPDATE {table} SET access_unit_id=:unit WHERE access_unit_id IS NULL"), {"unit": initial})
             conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN access_unit_id SET NOT NULL"))
