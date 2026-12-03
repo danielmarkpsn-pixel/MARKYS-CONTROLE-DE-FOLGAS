@@ -1,0 +1,65 @@
+"""Administrative endpoints for staging. Mount only after tenant isolation is ready."""
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+from .database import get_db
+
+class UnitIn(BaseModel):
+    name: str = Field(min_length=2, max_length=255)
+
+class AccountIn(BaseModel):
+    cpf: str = Field(min_length=11, max_length=14)
+    password: str = Field(min_length=12, max_length=256)
+    unit_id: int = Field(gt=0)
+
+def build_multiunit_admin_router(admin_user, normalize_cpf, hash_password, audit):
+    router = APIRouter(prefix="/api/admin")
+
+    @router.get("/units")
+    def list_units(user=Depends(admin_user), db: Session=Depends(get_db)):
+        return [dict(row) for row in db.execute(text(
+            "SELECT id, name, active FROM access_units ORDER BY name"
+        )).mappings()]
+
+    @router.post("/units", status_code=201)
+    def create_unit(payload: UnitIn, request: Request, user=Depends(admin_user), db: Session=Depends(get_db)):
+        name = " ".join(payload.name.split()).upper()
+        if len(name) < 2:
+            raise HTTPException(422, "Informe o nome da unidade.")
+        try:
+            row = db.execute(text(
+                "INSERT INTO access_units(name) VALUES (:name) RETURNING id, name, active"
+            ), {"name": name}).mappings().one()
+            result = dict(row)
+            audit(db, request, "CREATE", "access_unit", result["id"], name)
+            db.commit()
+            return result
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "Esta unidade já existe.")
+
+    @router.post("/accounts", status_code=201)
+    def create_account(payload: AccountIn, request: Request, user=Depends(admin_user), db: Session=Depends(get_db)):
+        cpf = normalize_cpf(payload.cpf)
+        unit = db.execute(text(
+            "SELECT id FROM access_units WHERE id=:id AND active=TRUE FOR SHARE"
+        ), {"id": payload.unit_id}).scalar_one_or_none()
+        if unit is None:
+            raise HTTPException(422, "Selecione uma unidade ativa.")
+        try:
+            row = db.execute(text("""
+                INSERT INTO users(username, password_hash, role, active, created_at, access_unit_id)
+                VALUES (:cpf, :password, 'usuario', TRUE, CURRENT_TIMESTAMP, :unit)
+                RETURNING id, username, role, active, access_unit_id
+            """), {"cpf": cpf, "password": hash_password(payload.password), "unit": unit}).mappings().one()
+            result = dict(row)
+            audit(db, request, "CREATE", "user", result["id"], "usuario")
+            db.commit()
+            return result
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "CPF já cadastrado.")
+
+    return router
