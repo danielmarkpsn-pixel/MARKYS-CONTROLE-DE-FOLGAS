@@ -56,7 +56,7 @@ class AccessUnit(Base):
     __tablename__ = "access_units"
     id: Mapped[int] = mapped_column(primary_key=True)
     name: Mapped[str] = mapped_column(String(255), unique=True)
-    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true", nullable=False)
 
 class Employee(Base):
     __tablename__ = "employees"
