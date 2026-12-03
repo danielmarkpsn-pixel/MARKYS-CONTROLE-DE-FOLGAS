@@ -938,3 +938,12 @@ class UnitSelectionIn(BaseModel):
 @app.post("/api/admin/select-unit")
 def choose_unit(payload: UnitSelectionIn, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
     return select_owner_unit(db, request, user, os.getenv("ADMIN_USERNAME", "").strip(), payload.unit_id)
+
+# Expansion tables are created only after the verified multiunit migration.
+from . import expansion_models
+Base.metadata.create_all(bind=engine)
+from . import vacations, licenses, expansion_reports, report_exports, expansion_calendar, expansion_dashboard
+for module in (vacations, licenses, expansion_calendar):
+    app.include_router(module.build_router(current_user, operational_user, employee_scope, audit))
+for module in (expansion_reports, report_exports, expansion_dashboard):
+    app.include_router(module.build_router(current_user, employee_scope))
