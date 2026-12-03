@@ -61,6 +61,23 @@ def build_router(current_user, operational_user, employee_scope, audit):
         unit=employee_scope(db,request,user)
         lock(db,unit)
         scoped_employee(db,payload.employee_id,unit)
+        try:
+            for start in (payload.planned_start, payload.actual_start):
+                if start is not None:
+                    start + timedelta(days=payload.requested_days-1)
+        except OverflowError:
+            raise HTTPException(422,"Data final inválida.")
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        if payload.actual_start and payload.actual_start > datetime.now(ZoneInfo("America/Manaus")).date():
+            raise HTTPException(422,"A data efetiva de usufruto não pode ser futura.")
+        start=payload.actual_start or payload.planned_start
+        end=start+timedelta(days=payload.requested_days-1)
+        for existing in db.scalars(select(Vacation).where(Vacation.access_unit_id==unit,Vacation.employee_id==payload.employee_id)):
+            if existing.id==item_id: continue
+            other=existing.actual_start or existing.planned_start
+            if other<=end and other+timedelta(days=existing.requested_days-1)>=start:
+                raise HTTPException(409,"Já existe férias no período informado.")
         if item_id is None:
             item=Vacation(access_unit_id=unit,**payload.model_dump())
             db.add(item)
