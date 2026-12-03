@@ -1,0 +1,65 @@
+name: Multiunidades - Homologação
+on:
+  push:
+    branches: [multiunidades]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  security-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: markys_test
+          POSTGRES_PASSWORD: test_only_password
+          POSTGRES_DB: markys_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U markys_test -d markys_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://markys_test:test_only_password@localhost:5432/markys_test
+      APP_ENV: production
+      APP_SECRET_KEY: ci-only-secret-not-for-production-123456789
+      COOKIE_HTTPS_ONLY: "true"
+      ADMIN_USERNAME: owner
+      ADMIN_PASSWORD: ci-only-owner-password
+      MARKYS_UNIT_NAME: UNIDADE TESTE A
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m compileall -q backend tests
+      - run: node --check frontend/app.js
+      - run: python -m pytest -q tests/test_multiunit_scope.py
+      - name: Prepare isolated database
+        run: |
+          python - <<'PY'
+          from backend.database import Base, engine
+          import backend.models
+          from backend.multiunit_schema import migrate_verified_single_unit
+          Base.metadata.create_all(engine)
+          migrate_verified_single_unit(engine, "UNIDADE TESTE A", "owner")
+          PY
+      - name: Startup smoke test
+        run: |
+          python - <<'PY'
+          from fastapi.testclient import TestClient
+          from backend.main import app
+          with TestClient(app, base_url="https://testserver") as client:
+              assert client.get("/api/health").status_code == 200
+              assert client.post("/api/auth/login", json={"username":"owner","password":"ci-only-owner-password"}).status_code == 200
+              units = client.get("/api/admin/units")
+              assert units.status_code == 200, units.text
+              assert len(units.json()) == 1
+              assert client.post("/api/admin/select-unit", json={"unit_id":units.json()[0]["id"]}).status_code == 200
+              assert client.get("/api/employees").status_code == 200
+              assert client.get("/api/grants").status_code == 200
+          PY
