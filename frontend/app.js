@@ -174,9 +174,16 @@ async function refresh() {
     };
     selector.onchange=renderUnit;renderUnit();
     const unitNames=new Map(units.map(u=>[u.id,u.name]));
-    table("#user-list",["ID","CPF / Usuário","Perfil","Unidade","Ativo","Criado em","Ações"],users.map(u=>[u.id,u.username,u.role,u.role==="admin"?"Todas as unidades":(unitNames.get(u.access_unit_id)||"Sem unidade"),u.active?"Sim":"Não",u.created_at,"Gerenciar"]));
+    const userSelector=$("#manage-user"), previousUser=userSelector.value;
+    userSelector.replaceChildren(new Option("Selecione um usuário",""));
+    for(const u of users)userSelector.add(new Option(u.username+" — "+(unitNames.get(u.access_unit_id)||"Administrador"),u.id));
+    userSelector.value=previousUser;
+    const renderUser=()=>{
+    const visibleUsers=users.filter(u=>String(u.id)===userSelector.value);
+    if(!visibleUsers.length){$("#user-list").replaceChildren();return;}
+    table("#user-list",["ID","CPF / Usuário","Perfil","Unidade","Ativo","Criado em","Ações"],visibleUsers.map(u=>[u.id,u.username,u.role,u.role==="admin"?"Todas as unidades":(unitNames.get(u.access_unit_id)||"Sem unidade"),u.active?"Sim":"Não",u.created_at,"Gerenciar"]));
     $("#user-list")?.querySelectorAll("tbody tr").forEach((tr,i)=>{
-      const user=users[i]; if(!user)return;const td=tr.lastElementChild;td.textContent="";
+      const user=visibleUsers[i]; if(!user)return;const td=tr.lastElementChild;td.textContent="";
       const toggle=document.createElement("button");toggle.className="secondary";toggle.textContent=user.active?"Desativar":"Ativar";
       toggle.disabled=user.username===window.__username;
       toggle.addEventListener("click",async()=>{if(!confirm((user.active?"Desativar":"Ativar")+" usuário "+user.username+"?"))return;try{await api("/api/users/"+user.id,{method:"PATCH",body:JSON.stringify({active:!user.active})});await refresh()}catch(e){notify(e.message,true)}});
@@ -184,6 +191,7 @@ async function refresh() {
       reset.addEventListener("click",async()=>{const password=prompt("Digite a nova senha (mínimo 12 caracteres):");if(password===null)return;if(password.length<12){notify("A senha precisa ter pelo menos 12 caracteres.");return}try{await api("/api/users/"+user.id,{method:"PATCH",body:JSON.stringify({password})});notify("Senha redefinida.")}catch(e){notify(e.message,true)}});
       const delUser=document.createElement("button");delUser.className="secondary danger-button";delUser.textContent="Excluir";delUser.style.marginLeft="6px";delUser.disabled=user.username===window.__username;delUser.addEventListener("click",async()=>{if(!confirm("Excluir definitivamente o usuário "+user.username+"?"))return;try{await api("/api/users/"+user.id,{method:"DELETE"});await refresh()}catch(e){notify(e.message,true)}});td.append(toggle,reset,delUser);
     });
+    };userSelector.onchange=renderUser;renderUser();
     table("#audit-list",["Data","Usuário","Ação","Entidade","ID","Detalhe"],audit.map(a=>[a.created_at,a.username,a.action,a.entity,a.entity_id??"—",a.detail||"—"]));
   }
   $("#status").textContent=window.__username;
@@ -251,7 +259,7 @@ submit("#user-form","/api/admin/accounts",v=>({cpf:v.cpf,password:v.password,uni
 submit("#access-unit-form","/api/admin/units",v=>({name:v.name}),refresh);
 $("#owner-unit-select").addEventListener("change",async ev=>{
   const id=Number(ev.target.value); if(!id)return;
-  try{await api("/api/admin/select-unit",{method:"POST",body:JSON.stringify({unit_id:id})});location.reload()}catch(e){notify(e.message,true)}
+  try{await api("/api/admin/select-unit",{method:"POST",body:JSON.stringify({unit_id:id})});document.querySelectorAll("#app-content form").forEach(f=>f.reset());document.querySelectorAll("#app-content input[type=hidden]").forEach(e=>e.value="");for(const panel of ["exp-vac","exp-lic","exp-rep","exp-cal"]){document.querySelectorAll("#"+panel+" .table-wrap").forEach(e=>e.replaceChildren())}await boot();notify("Unidade alterada com sucesso.")}catch(e){notify(e.message,true)}
 });
 const rememberedLogin=localStorage.getItem("markys_remembered_login")||"";
 $("#login-cpf").value=rememberedLogin;
