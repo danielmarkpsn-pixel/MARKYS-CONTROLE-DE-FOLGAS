@@ -437,6 +437,10 @@ def delete_user(user_id: int, request: Request, user: User = Depends(admin_user)
     db.commit()
     return {"ok": True}
 
+def employee_scope(db, request, user):
+    from .multiunit_scope import resolve_unit
+    return resolve_unit(db, request, user, os.getenv("ADMIN_USERNAME", "").strip())["id"]
+
 def employee_public(e: Employee):
     # Dados pessoais/documentos não são enviados na listagem geral.
     return {"id":e.id,"name":e.name,"registration":e.registration,"category":e.category,
@@ -459,12 +463,14 @@ def employee_private(e: Employee):
     return result
 
 @app.get("/api/employees")
-def list_employees(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return [employee_public(e) for e in db.scalars(select(Employee).order_by(Employee.name)).all()]
+def list_employees(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    unit_id = employee_scope(db, request, user)
+    return [employee_public(e) for e in db.scalars(select(Employee).where(Employee.access_unit_id == unit_id).order_by(Employee.name)).all()]
 
 @app.get("/api/employees/{employee_id}")
-def get_employee(employee_id: int, user: User = Depends(operational_user), db: Session = Depends(get_db)):
-    item = db.get(Employee, employee_id)
+def get_employee(request: Request, employee_id: int, user: User = Depends(operational_user), db: Session = Depends(get_db)):
+    unit_id = employee_scope(db, request, user)
+    item = db.scalar(select(Employee).where(Employee.id == employee_id, Employee.access_unit_id == unit_id))
     if not item: raise HTTPException(404, "Funcionário não encontrado.")
     return employee_private(item)
 
@@ -524,6 +530,7 @@ def employee_import_template(user: User = Depends(operational_user)):
 
 @app.post("/api/employee-import")
 async def employee_import(request: Request, confirm: bool = False, user: User = Depends(operational_user), db: Session = Depends(get_db)):
+    unit_id = employee_scope(db, request, user)
     raw = bytearray()
     async for chunk in request.stream():
         raw.extend(chunk)
@@ -537,7 +544,7 @@ async def employee_import(request: Request, confirm: bool = False, user: User = 
     except Exception:
         raise HTTPException(422, "Selecione uma planilha XLSX válida.")
     rows, errors = [], []
-    existing = db.scalars(select(Employee)).all()
+    existing = db.scalars(select(Employee).where(Employee.access_unit_id == unit_id)).all()
     registrations = {str(e.registration).strip().upper() for e in existing if e.registration}
     identities = {(e.name.strip().upper(), e.birth_date) for e in existing}
     try:
@@ -585,7 +592,7 @@ async def employee_import(request: Request, confirm: bool = False, user: User = 
     if confirm and not errors and rows:
         try:
             for payload in rows:
-                item = Employee(**payload.model_dump(), active=True)
+                item = Employee(**payload.model_dump(), active=True, access_unit_id=unit_id)
                 db.add(item)
                 db.flush()
                 audit(db, request, "CREATE", "employee", item.id, item.name)
@@ -597,10 +604,11 @@ async def employee_import(request: Request, confirm: bool = False, user: User = 
 
 @app.post("/api/employees", status_code=201)
 def create_employee(payload: EmployeeIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
+    unit_id = employee_scope(db, request, user)
     name = payload.name.strip()
     registration = payload.registration.strip() if payload.registration and payload.registration.strip() else None
     if not name: raise HTTPException(422, "Informe o nome do funcionário.")
-    if registration and db.scalar(select(Employee).where(Employee.registration == registration)):
+    if registration and db.scalar(select(Employee).where(Employee.access_unit_id == unit_id).where(Employee.registration == registration)):
         raise HTTPException(409, "Já existe funcionário com esta matrícula.")
     values = uppercase_text_fields(payload.model_dump(), {"email"})
     name = name.upper()
@@ -616,9 +624,9 @@ def create_employee(payload: EmployeeIn, request: Request, user: User = Depends(
     values["cpf"] = (payload.cpf or "").strip() or None
     for key in ("email","cpf"):
         value = values[key]
-        if value and db.scalar(select(Employee).where(getattr(Employee,key)==value)):
+        if value and db.scalar(select(Employee).where(Employee.access_unit_id == unit_id).where(getattr(Employee,key)==value)):
             raise HTTPException(409, f"Já existe funcionário com este {key.upper()}.")
-    item = Employee(**values)
+    item = Employee(**values, access_unit_id=unit_id)
     try:
         db.add(item); db.flush(); audit(db, request, "CREATE", "employee", item.id, name); db.commit(); db.refresh(item)
     except IntegrityError:
@@ -629,7 +637,8 @@ def create_employee(payload: EmployeeIn, request: Request, user: User = Depends(
 @app.put("/api/employees/{employee_id}")
 def update_employee(employee_id: int, payload: EmployeeIn, request: Request,
                     user: User = Depends(operational_user), db: Session = Depends(get_db)):
-    item = db.get(Employee, employee_id)
+    unit_id = employee_scope(db, request, user)
+    item = db.scalar(select(Employee).where(Employee.id == employee_id, Employee.access_unit_id == unit_id))
     if not item: raise HTTPException(404, "Funcionário não encontrado.")
     values = uppercase_text_fields(payload.model_dump(), {"email"})
     values["name"] = payload.name.strip().upper()
@@ -642,7 +651,7 @@ def update_employee(employee_id: int, payload: EmployeeIn, request: Request,
         if cbo: values["category"] = cbo.category
     for key in ("registration","email","cpf"):
         value = values.get(key)
-        if value and db.scalar(select(Employee).where(getattr(Employee,key)==value, Employee.id != employee_id)):
+        if value and db.scalar(select(Employee).where(Employee.access_unit_id == unit_id).where(getattr(Employee,key)==value, Employee.id != employee_id)):
             raise HTTPException(409, f"Já existe funcionário com este {key}.")
     values["active"] = payload.exit_date is None
     for key,value in values.items():
@@ -669,10 +678,11 @@ def list_lookups(user: User = Depends(current_user), db: Session = Depends(get_d
     }
 
 @app.get("/api/reports/employees.csv")
-def export_employees(user: User = Depends(operational_user), db: Session = Depends(get_db)):
+def export_employees(request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
+    unit_id = employee_scope(db, request, user)
     out = io.StringIO(); writer = csv.writer(out, delimiter=";")
     writer.writerow(["ID","Nome","Matrícula","Categoria","CBO","Unidade CNES","Equipe INE","Turno","Data de entrada","Data de saída","Ativo"])
-    for e in db.scalars(select(Employee).order_by(Employee.name)).all():
+    for e in db.scalars(select(Employee).where(Employee.access_unit_id == unit_id).order_by(Employee.name)).all():
         writer.writerow([e.id,e.name,e.registration or "",e.category or "",e.cbo_code or "",e.unit_cnes or "",
                          e.team_ine or "",e.shift or "",e.entry_date or "",e.exit_date or "", "Sim" if e.active and not e.exit_date else "Não"])
     out.seek(0)
