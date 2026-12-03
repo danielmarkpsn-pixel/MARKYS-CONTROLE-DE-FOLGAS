@@ -143,4 +143,10 @@ jobs:
                   employees = worker.get("/api/employees").json()
                   assert len(employees)==2 and any(e["name"]=="IMPORTADO TESTE" for e in employees), employees
                   worker.close()
+              from backend.multiunit_schema import migrate_verified_single_unit
+              assert migrate_verified_single_unit(engine, "UNIDADE TESTE A", "owner") == a
+              with engine.connect() as conn:
+                  assert conn.execute(text("SELECT count(*) FROM access_units")).scalar_one() == 2
+                  assert dict(conn.execute(text("SELECT access_unit_id, count(*) FROM employees GROUP BY access_unit_id")).all()) == {a:2,b:2}
+                  assert conn.execute(text("SELECT completed FROM multiunit_migration WHERE id=1")).scalar_one() is True
           PY
