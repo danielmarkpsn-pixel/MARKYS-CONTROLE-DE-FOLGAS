@@ -63,7 +63,20 @@ async function boot() {
   
   document.querySelectorAll(".admin-only").forEach(el=>el.classList.toggle("hidden",!canOperate()));
   document.querySelectorAll(".owner-only").forEach(el=>el.classList.toggle("hidden",state.role!=="admin"));
-  if(state.authenticated) { setEmployeeMode(false); resetBatch(); $("#batch-file").value=""; setHomePanel(); await refresh(); }
+  if(state.authenticated) {
+    if(state.role==="admin"){
+      const units=await api("/api/admin/units");
+      const options='<option value="">Selecione uma unidade</option>'+units.filter(u=>u.active).map(u=>'<option value="'+esc(u.id)+'">'+esc(u.name)+'</option>').join("");
+      $("#owner-unit-select").innerHTML=options;
+      $("#account-unit").innerHTML=options;
+      $("#owner-unit-select").value=unit.id||"";
+      if(!unit.id && units.some(u=>u.active)){
+        await api("/api/admin/select-unit",{method:"POST",body:JSON.stringify({unit_id:units.find(u=>u.active).id})});
+        return boot();
+      }
+    }
+    setEmployeeMode(false); resetBatch(); $("#batch-file").value=""; setHomePanel(); await refresh();
+  }
 }
 async function refresh() {
  try {
@@ -191,7 +204,12 @@ $("#history-filter").addEventListener("submit",ev=>{ev.preventDefault();refresh(
 $("#history-clear").addEventListener("click",()=>{$("#history-filter").reset();refresh()});
 submit("#use-form","/api/history",v=>({...v,grant_id:Number(v.grant_id),quantity:Number(v.quantity)}));
 submit("#limit-form","/api/limits",v=>({...v,daily_limit:v.daily_limit===""?null:Number(v.daily_limit)}));
-submit("#user-form","/api/users",v=>({username:v.username,password:v.password,role:v.role}),async()=>{await refresh()});
+submit("#user-form","/api/admin/accounts",v=>({cpf:v.cpf,password:v.password,unit_id:Number(v.unit_id)}),async()=>{await refresh()});
+submit("#access-unit-form","/api/admin/units",v=>({name:v.name}),boot);
+$("#owner-unit-select").addEventListener("change",async ev=>{
+  const id=Number(ev.target.value); if(!id)return;
+  try{await api("/api/admin/select-unit",{method:"POST",body:JSON.stringify({unit_id:id})});location.reload()}catch(e){alert(e.message)}
+});
 const rememberedLogin=localStorage.getItem("markys_remembered_login")||"";
 $("#login-cpf").value=rememberedLogin;
 $("#remember-login").checked=Boolean(rememberedLogin);
