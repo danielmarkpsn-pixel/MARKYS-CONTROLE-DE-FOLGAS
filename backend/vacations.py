@@ -66,6 +66,18 @@ def build_router(current_user, operational_user, employee_scope, audit):
         audit(db,request,"UPDATE","vacation_periods",p.id)
         db.commit()
         return {"ok":True}
+    @router.delete("/periods/{period_id}")
+    def delete_period(period_id:int,request:Request,user=Depends(operational_user),db:Session=Depends(get_db)):
+        unit=employee_scope(db,request,user)
+        lock(db,unit)
+        p=db.scalar(select(Period).where(Period.id==period_id,Period.access_unit_id==unit))
+        if p is None: raise HTTPException(404,"Período não encontrado.")
+        if any(totals(db,unit,p.id)):
+            raise HTTPException(409,"Cancele as solicitações vinculadas antes de excluir o período.")
+        db.delete(p)
+        audit(db,request,"DELETE","vacation_periods",period_id)
+        db.commit()
+        return {"ok":True}
     @router.get("")
     def list_vacations(request: Request, user=Depends(current_user), db: Session=Depends(get_db)):
         unit=employee_scope(db,request,user)
