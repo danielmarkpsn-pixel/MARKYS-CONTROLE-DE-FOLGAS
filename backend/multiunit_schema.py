@@ -61,8 +61,8 @@ def migrate_verified_single_unit(engine, initial_unit_name, owner_username):
         ):
             conn.execute(text("""
                 INSERT INTO leave_types(name, description, days_validity, active, access_unit_id)
-                SELECT :name, :description, :validity, TRUE, :unit
-                WHERE NOT EXISTS (SELECT 1 FROM leave_types WHERE name=:name AND (access_unit_id IS NULL OR access_unit_id=:unit))
+                SELECT CAST(:name AS VARCHAR), CAST(:description AS VARCHAR), CAST(:validity AS INTEGER), TRUE, CAST(:unit AS INTEGER)
+                WHERE NOT EXISTS (SELECT 1 FROM leave_types WHERE name=CAST(:name AS VARCHAR) AND (access_unit_id IS NULL OR access_unit_id=CAST(:unit AS INTEGER)))
             """), {"name":name,"description":description,"validity":validity,"unit":initial})
         for table in ("employees", "leave_types", "leave_grants", "leave_history", "leave_limits", "bank_hour_entries"):
             conn.execute(text(f"UPDATE {table} SET access_unit_id=:unit WHERE access_unit_id IS NULL"), {"unit": initial})
