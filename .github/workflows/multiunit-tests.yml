@@ -62,4 +62,27 @@ jobs:
               assert client.post("/api/admin/select-unit", json={"unit_id":units.json()[0]["id"]}).status_code == 200
               assert client.get("/api/employees").status_code == 200
               assert client.get("/api/grants").status_code == 200
+              a = units.json()[0]["id"]
+              response = client.post("/api/admin/units", json={"name":"UNIDADE TESTE B"})
+              assert response.status_code == 201, response.text
+              b = response.json()["id"]
+              for cpf, unit in [("52998224725", a), ("11144477735", b)]:
+                  response = client.post("/api/admin/accounts", json={"cpf":cpf,"password":"test-password-123","unit_id":unit})
+                  assert response.status_code == 201, response.text
+              from backend.database import engine
+              from sqlalchemy import text
+              with engine.begin() as conn:
+                  conn.execute(text("INSERT INTO leave_types(name,days_validity,active,access_unit_id) VALUES ('EXCLUSIVO A',45,TRUE,:a),('EXCLUSIVO B',45,TRUE,:b)"), {"a":a,"b":b})
+              for cpf, unit, own, other in [("52998224725",a,"EXCLUSIVO A","EXCLUSIVO B"),("11144477735",b,"EXCLUSIVO B","EXCLUSIVO A")]:
+                  with TestClient(app, base_url="https://testserver") as worker:
+                      response = worker.post("/api/auth/login",json={"username":cpf,"password":"test-password-123"})
+                      assert response.status_code == 200, response.text
+                      assert worker.get("/api/unit").json()["id"] == unit
+                      assert worker.post("/api/admin/select-unit",json={"unit_id":b if unit==a else a}).status_code == 403
+                      assert worker.get("/api/users").status_code == 403
+                      assert worker.get("/api/admin/units").status_code == 403
+                      response = worker.get("/api/leave-types")
+                      assert response.status_code == 200, response.text
+                      names = [t["name"] for t in response.json()]
+                      assert own in names and other not in names, names
           PY
