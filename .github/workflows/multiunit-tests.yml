@@ -85,4 +85,42 @@ jobs:
                       assert response.status_code == 200, response.text
                       names = [t["name"] for t in response.json()]
                       assert own in names and other not in names, names
+              from datetime import date
+              workers = []
+              records = []
+              for cpf, own in [("52998224725","EXCLUSIVO A"),("11144477735","EXCLUSIVO B")]:
+                  worker = TestClient(app, base_url="https://testserver")
+                  assert worker.post("/api/auth/login",json={"username":cpf,"password":"test-password-123"}).status_code == 200
+                  name = "FUNCIONARIO " + own
+                  response = worker.post("/api/employees",json={"name":name,"registration":"MESMA-001","category":"TESTE"})
+                  assert response.status_code == 201, response.text
+                  employee = response.json()["id"]
+                  kind = next(t["id"] for t in worker.get("/api/leave-types").json() if t["name"]==own)
+                  today = date.today().isoformat()
+                  response = worker.post("/api/grants",json={"employee_id":employee,"leave_type_id":kind,"event_date":today,"quantity":2})
+                  assert response.status_code == 201, response.text
+                  grant = response.json()["id"]
+                  response = worker.post("/api/history",json={"grant_id":grant,"leave_date":today,"quantity":1,"shift":"INTEGRAL"})
+                  assert response.status_code == 201, response.text
+                  records.append((employee,kind,grant,response.json()["id"],name))
+                  workers.append(worker)
+              for i, worker in enumerate(workers):
+                  employee,kind,grant,history,name = records[i]
+                  foreign_employee,foreign_kind,foreign_grant,foreign_history,foreign_name = records[1-i]
+                  for path, own_id in [("/api/employees",employee),("/api/grants",grant),("/api/history",history)]:
+                      response = worker.get(path)
+                      assert response.status_code == 200, response.text
+                      assert {row["id"] for row in response.json()} == {own_id}, path
+                  for path in [f"/api/employees/{foreign_employee}",f"/api/grants/{foreign_grant}"]:
+                      assert worker.get(path).status_code == 404, path
+                  assert worker.put(f"/api/employees/{foreign_employee}",json={"name":"ALTERADO"}).status_code == 404
+                  assert worker.delete(f"/api/history/{foreign_history}").status_code == 404
+                  assert worker.delete(f"/api/grants/{foreign_grant}").status_code == 404
+                  for e,k in [(foreign_employee,kind),(employee,foreign_kind)]:
+                      assert worker.post("/api/grants",json={"employee_id":e,"leave_type_id":k,"event_date":today,"quantity":1}).status_code == 404
+                  for path in ["/api/reports/employees.csv","/api/reports/history.csv"]:
+                      response = worker.get(path)
+                      assert response.status_code == 200, response.text
+                      assert name in response.text and foreign_name not in response.text, path
+                  worker.close()
           PY
