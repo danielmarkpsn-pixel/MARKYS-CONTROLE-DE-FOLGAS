@@ -114,6 +114,8 @@ def seed_admin():
     username = (os.getenv("ADMIN_USERNAME") or ("admin" if APP_ENV != "production" else "")).strip()
     password = os.getenv("ADMIN_PASSWORD") or ("admin" if APP_ENV != "production" else "")
     if not username or not password or password.startswith("SUBSTITUA_") or len(password) < 5:
+        if APP_ENV == "production":
+            raise RuntimeError("Configure as credenciais do administrador principal.")
         return
     # Nunca cria a conta com credencial padrão em modo de rede/produção.
     if APP_ENV == "production" and username.lower() == "admin" and password.lower() == "admin":
@@ -132,6 +134,14 @@ def seed_admin():
             existing.role = "admin"
             existing.active = True
             db.commit()
+        if APP_ENV == "production":
+            owner = db.scalar(select(User).where(User.username == username))
+            if owner is None or owner.role != "admin" or not owner.active:
+                raise RuntimeError("A conta administrativa principal precisa estar ativa.")
+            for account in db.scalars(select(User).where(User.username != username)).all():
+                if account.role in ("consulta", "admin"):
+                    account.role = "usuario"
+            db.commit()
     finally:
         db.close()
         db_generator.close()
@@ -146,7 +156,13 @@ def current_user(request: Request, db: Session = Depends(get_db)) -> User:
     return user
 
 def admin_user(user: User = Depends(current_user)) -> User:
-    if user.role != "admin": raise HTTPException(403, "Esta operação exige perfil administrador.")
+    if user.role != "admin" or (APP_ENV == "production" and user.username != os.getenv("ADMIN_USERNAME", "").strip()):
+        raise HTTPException(403, "Esta operação exige perfil administrador.")
+    return user
+
+def operational_user(user: User = Depends(current_user)) -> User:
+    if user.role not in ("admin", "usuario"):
+        raise HTTPException(403, "Acesso operacional não autorizado.")
     return user
 
 class LoginIn(BaseModel):
@@ -163,7 +179,7 @@ class ChangePasswordIn(BaseModel):
 class UserIn(BaseModel):
     username: str = Field(min_length=3, max_length=80)
     password: str = Field(min_length=12, max_length=256)
-    role: str = Field(pattern="^(admin|consulta)$")
+    role: str = Field(pattern="^(admin|usuario)$")
 class EmployeeIn(BaseModel):
     name: str = Field(min_length=2, max_length=160)
     registration: str | None = Field(default=None, max_length=60)
@@ -214,7 +230,7 @@ class EmployeeIn(BaseModel):
     image_path: str | None = Field(default=None, max_length=255)
 
 class UserUpdateIn(BaseModel):
-    role: str | None = Field(default=None, pattern="^(admin|consulta)$")
+    role: str | None = Field(default=None, pattern="^(admin|usuario)$")
     active: bool | None = None
     password: str | None = Field(default=None, min_length=12, max_length=256)
 
@@ -310,7 +326,7 @@ def register(payload: RegistrationIn, request: Request, db: Session = Depends(ge
         raise HTTPException(422, "As senhas não conferem.")
     if db.scalar(select(User).where(User.username == cpf)):
         raise HTTPException(409, "Já existe uma conta cadastrada com este CPF.")
-    item = User(username=cpf, password_hash=hash_password(payload.password), role="consulta", active=True)
+    item = User(username=cpf, password_hash=hash_password(payload.password), role="usuario", active=True)
     try:
         db.add(item); db.flush(); audit(db, request, "REGISTER", "user", item.id, "cadastro público com perfil consulta"); db.commit()
     except IntegrityError:
@@ -369,6 +385,8 @@ def list_users(user: User = Depends(admin_user), db: Session = Depends(get_db)):
 
 @app.post("/api/users", status_code=201)
 def create_user(payload: UserIn, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    if payload.role != "usuario":
+        raise HTTPException(403, "Somente o administrador principal pode ter perfil administrativo.")
     username = payload.username.strip()
     if db.scalar(select(User).where(User.username == username)):
         raise HTTPException(409, "Este usuário já existe.")
@@ -389,11 +407,13 @@ def update_user(user_id: int, payload: UserUpdateIn, request: Request,
         raise HTTPException(422, "Não é permitido desativar a própria conta.")
     if item.id == user.id and payload.role is not None and payload.role != "admin":
         raise HTTPException(422, "Não é permitido rebaixar a própria conta administrativa.")
-    removing_admin = item.role == "admin" and ((payload.active is False) or (payload.role == "consulta"))
+    removing_admin = item.role == "admin" and ((payload.active is False) or (payload.role == "usuario"))
     if removing_admin:
         active_admins = db.scalar(select(func.count()).select_from(User).where(User.active.is_(True), User.role == "admin")) or 0
         if active_admins <= 1:
             raise HTTPException(422, "Não é permitido remover ou rebaixar o último administrador ativo.")
+    if payload.role == "admin" and item.id != user.id:
+        raise HTTPException(403, "Não é permitido criar outro administrador.")
     if payload.role is not None: item.role = payload.role
     if payload.active is not None: item.active = payload.active
     if payload.password: item.password_hash = hash_password(payload.password)
@@ -443,7 +463,7 @@ def list_employees(user: User = Depends(current_user), db: Session = Depends(get
     return [employee_public(e) for e in db.scalars(select(Employee).order_by(Employee.name)).all()]
 
 @app.get("/api/employees/{employee_id}")
-def get_employee(employee_id: int, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def get_employee(employee_id: int, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     item = db.get(Employee, employee_id)
     if not item: raise HTTPException(404, "Funcionário não encontrado.")
     return employee_private(item)
@@ -499,11 +519,11 @@ def build_employee_template():
     return output
 
 @app.get("/api/employee-import/template")
-def employee_import_template(user: User = Depends(admin_user)):
+def employee_import_template(user: User = Depends(operational_user)):
     return StreamingResponse(build_employee_template(), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": "attachment; filename=funcionarios-modelo.xlsx"})
 
 @app.post("/api/employee-import")
-async def employee_import(request: Request, confirm: bool = False, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+async def employee_import(request: Request, confirm: bool = False, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     raw = bytearray()
     async for chunk in request.stream():
         raw.extend(chunk)
@@ -576,7 +596,7 @@ async def employee_import(request: Request, confirm: bool = False, user: User = 
     return {"count": len(rows), "errors": errors, "created": len(rows) if confirm and not errors else 0, "preview": [p.model_dump(mode="json") for p in rows[:100]]}
 
 @app.post("/api/employees", status_code=201)
-def create_employee(payload: EmployeeIn, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def create_employee(payload: EmployeeIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     name = payload.name.strip()
     registration = payload.registration.strip() if payload.registration and payload.registration.strip() else None
     if not name: raise HTTPException(422, "Informe o nome do funcionário.")
@@ -608,7 +628,7 @@ def create_employee(payload: EmployeeIn, request: Request, user: User = Depends(
 
 @app.put("/api/employees/{employee_id}")
 def update_employee(employee_id: int, payload: EmployeeIn, request: Request,
-                    user: User = Depends(admin_user), db: Session = Depends(get_db)):
+                    user: User = Depends(operational_user), db: Session = Depends(get_db)):
     item = db.get(Employee, employee_id)
     if not item: raise HTTPException(404, "Funcionário não encontrado.")
     values = uppercase_text_fields(payload.model_dump(), {"email"})
@@ -649,7 +669,7 @@ def list_lookups(user: User = Depends(current_user), db: Session = Depends(get_d
     }
 
 @app.get("/api/reports/employees.csv")
-def export_employees(user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def export_employees(user: User = Depends(operational_user), db: Session = Depends(get_db)):
     out = io.StringIO(); writer = csv.writer(out, delimiter=";")
     writer.writerow(["ID","Nome","Matrícula","Categoria","CBO","Unidade CNES","Equipe INE","Turno","Data de entrada","Data de saída","Ativo"])
     for e in db.scalars(select(Employee).order_by(Employee.name)).all():
@@ -665,7 +685,7 @@ def list_leave_types(user: User = Depends(current_user), db: Session = Depends(g
             for t in db.scalars(select(LeaveType).order_by(LeaveType.name)).all()]
 
 @app.post("/api/leave-types", status_code=201)
-def create_leave_type(payload: LeaveTypeIn, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def create_leave_type(payload: LeaveTypeIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     name = payload.name.strip()
     if db.scalar(select(LeaveType).where(LeaveType.name == name)):
         raise HTTPException(409, "Este tipo de folga já existe.")
@@ -688,7 +708,7 @@ def list_grants(user: User = Depends(current_user), db: Session = Depends(get_db
              "expired":today > g.event_date + timedelta(days=g.leave_type.days_validity)} for g in items]
 
 @app.post("/api/grants", status_code=201)
-def create_grant(payload: GrantIn, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def create_grant(payload: GrantIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     employee = db.get(Employee, payload.employee_id); leave_type = db.get(LeaveType, payload.leave_type_id)
     if not employee or not employee.active or employee.exit_date is not None: raise HTTPException(404, "Funcionário ativo não encontrado.")
     if not leave_type or not leave_type.active: raise HTTPException(404, "Tipo de folga ativo não encontrado.")
@@ -699,7 +719,7 @@ def create_grant(payload: GrantIn, request: Request, user: User = Depends(admin_
     return {"id":item.id,"available_amount":float(item.available_amount)}
 
 @app.get("/api/grants/{grant_id}")
-def get_grant(grant_id: int, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def get_grant(grant_id: int, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     grant = db.get(LeaveGrant, grant_id)
     if not grant: raise HTTPException(404, "Crédito de folga não encontrado.")
     return {"id":grant.id,"employee_id":grant.employee_id,"leave_type_id":grant.leave_type_id,
@@ -709,7 +729,7 @@ def get_grant(grant_id: int, user: User = Depends(admin_user), db: Session = Dep
 
 @app.put("/api/grants/{grant_id}")
 def update_grant(grant_id: int, payload: GrantIn, request: Request,
-                 user: User = Depends(admin_user), db: Session = Depends(get_db)):
+                 user: User = Depends(operational_user), db: Session = Depends(get_db)):
     grant = db.scalar(select(LeaveGrant).where(LeaveGrant.id == grant_id).with_for_update())
     if not grant: raise HTTPException(404, "Crédito de folga não encontrado.")
     employee = db.get(Employee, payload.employee_id)
@@ -735,7 +755,7 @@ def update_grant(grant_id: int, payload: GrantIn, request: Request,
     return {"id":grant.id,"available_amount":float(grant.available_amount)}
 
 @app.delete("/api/grants/{grant_id}")
-def delete_grant(grant_id: int, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def delete_grant(grant_id: int, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     grant = db.scalar(select(LeaveGrant).where(LeaveGrant.id == grant_id).with_for_update())
     if not grant: raise HTTPException(404, "Crédito de folga não encontrado.")
     if (db.scalar(select(func.count()).select_from(LeaveHistory).where(LeaveHistory.grant_id == grant.id)) or 0) > 0:
@@ -759,7 +779,7 @@ def list_history(month: int | None = None, year: int | None = None, category: st
              "quantity":float(h.amount),"shift":h.shift,"created_by":h.created_by} for h in items]
 
 @app.post("/api/history", status_code=201)
-def use_leave(payload: UseIn, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def use_leave(payload: UseIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     grant = db.scalar(select(LeaveGrant).where(LeaveGrant.id == payload.grant_id).with_for_update())
     if not grant: raise HTTPException(404, "Crédito de folga não encontrado.")
     leave_type = db.get(LeaveType, grant.leave_type_id)
@@ -789,7 +809,7 @@ def use_leave(payload: UseIn, request: Request, user: User = Depends(admin_user)
     return {"id":item.id,"available_amount":float(grant.available_amount)}
 
 @app.delete("/api/history/{history_id}")
-def delete_history(history_id: int, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def delete_history(history_id: int, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     item = db.scalar(select(LeaveHistory).where(LeaveHistory.id == history_id).with_for_update())
     if not item: raise HTTPException(404, "Registro de histórico não encontrado.")
     grant = db.scalar(select(LeaveGrant).where(LeaveGrant.id == item.grant_id).with_for_update())
@@ -804,7 +824,7 @@ def list_limits(user: User = Depends(current_user), db: Session = Depends(get_db
     return [{"id":x.id,"category":x.category,"daily_limit":x.daily_limit} for x in db.scalars(select(LeaveLimit).order_by(LeaveLimit.category)).all()]
 
 @app.post("/api/limits")
-def save_limit(payload: LimitIn, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+def save_limit(payload: LimitIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     item = db.scalar(select(LeaveLimit).where(LeaveLimit.category == payload.category.strip()))
     if payload.daily_limit is None:
         if item:
