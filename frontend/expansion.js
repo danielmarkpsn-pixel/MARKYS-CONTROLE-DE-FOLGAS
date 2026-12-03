@@ -2,8 +2,8 @@
 const q=s=>document.querySelector(s);
 const today=()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")};
 const fmt=v=>v==null?"—":/^\d{4}-\d{2}-\d{2}$/.test(String(v))?v.split("-").reverse().join("/"):String(v);
-const status=(panel,msg)=>{q("#"+panel+" .exp-status").textContent=msg};
-const run=(panel,fn)=>async ev=>{try{await fn(ev)}catch(e){status(panel,e.message)}};
+const status=(panel,msg)=>{msg&&notify(msg)};
+const run=(panel,fn)=>async ev=>{try{await fn(ev)}catch(e){notify(e.message,true)}};
 const data=f=>Object.fromEntries(new FormData(f));
 const send=(path,method,payload)=>api(path,{method,body:JSON.stringify(payload)});
 function rows(target,headers,items,values,actions){
@@ -17,7 +17,7 @@ function rows(target,headers,items,values,actions){
  el.append(t)
 }
 async function employees(){const list=await api("/api/employees");document.querySelectorAll(".exp-employee").forEach(el=>{const old=el.value;el.replaceChildren(new Option("Selecione funcionário",""));for(const e of list.filter(x=>x.active))el.add(new Option(e.name,e.id));el.value=old})}
-async function balances(){const id=q("#exp-period").elements.employee_id.value;if(!id){q("#exp-balances").replaceChildren();return}const p=await api("/api/vacations/periods?employee_id="+encodeURIComponent(id));rows("#exp-balances",["Período","Direito","Usufruído","Reservado","Saldo","Disponível"],p,x=>[x.start_year+"-"+x.end_year,x.entitlement_days,x.used,x.reserved,x.balance,x.available],x=>[["Editar",()=>{const f=q("#exp-period");setForm(f,{id:x.id,employee_id:id,start_year:x.start_year,quantity:1});f.elements.quantity.readOnly=true;q("#exp-period-save").textContent="Salvar edição"}]])}
+async function balances(){const id=q("#exp-period").elements.employee_id.value;if(!id){q("#exp-balances").replaceChildren();return}const p=await api("/api/vacations/periods?employee_id="+encodeURIComponent(id));rows("#exp-balances",["Período","Direito","Usufruído","Reservado","Saldo","Disponível"],p,x=>[x.start_year+"-"+x.end_year,x.entitlement_days,x.used,x.reserved,x.balance,x.available],x=>[["Editar",()=>{const f=q("#exp-period");setForm(f,{id:x.id,employee_id:id,start_year:x.start_year,quantity:1});f.elements.quantity.readOnly=true;q("#exp-period-save").textContent="Salvar edição"}],["Excluir",remove("exp-vac","/api/vacations/periods/"+x.id,balances)]])}
 const remove=(panel,path,reload)=>run(panel,async()=>{if(!confirm("Confirma o cancelamento deste registro?"))return;await api(path,{method:"DELETE"});await reload();status(panel,"Registro cancelado.")});
 async function vacations(){const list=await api("/api/vacations");rows("#exp-vac-list",["Funcionário","Prevista","Dias","Usufruto","Final"],list,x=>[x.employee,x.planned_start,x.requested_days,x.actual_start,x.end_date],x=>[["Editar",()=>setForm(q("#exp-vac-form"),x)],["Cancelar",remove("exp-vac","/api/vacations/"+x.id,async()=>{await vacations();await balances();await refresh()})]])}
 async function licenses(){const list=await api("/api/licenses");rows("#exp-lic-list",["Funcionário","Documento","Início","Tipo","Dias","Retorno"],list,x=>[x.employee,x.certificate_date,x.start_date,x.kind,x.days,x.expected_return],x=>[["Editar",()=>{const known=["MÉDICA","PRÊMIO","NOJO","GALA"].includes(x.kind);setForm(q("#exp-lic-form"),{...x,kind:known?x.kind:"OUTRA",other_kind:known?"":x.kind});returnPreview()}],["Cancelar",remove("exp-lic","/api/licenses/"+x.id,async()=>{await licenses();await refresh()})]])}
