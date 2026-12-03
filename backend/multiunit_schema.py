@@ -50,6 +50,9 @@ def migrate_verified_single_unit(engine, initial_unit_name, owner_username):
     initial = prepare_multiunit_schema(engine, initial_unit_name)
     with engine.begin() as conn:
         conn.execute(text("SELECT pg_advisory_xact_lock(72631041)"))
+        conn.execute(text("ALTER TABLE multiunit_migration ADD COLUMN IF NOT EXISTS completed BOOLEAN NOT NULL DEFAULT FALSE"))
+        if conn.execute(text("SELECT completed FROM multiunit_migration WHERE id=1")).scalar_one():
+            return initial
         if conn.execute(text("SELECT count(*) FROM access_units")).scalar_one() != 1:
             raise RuntimeError("Migração inicial exige exatamente uma unidade.")
         for name, description, validity in (
@@ -86,4 +89,5 @@ def migrate_verified_single_unit(engine, initial_unit_name, owner_username):
             name = f"fk_{child}_{field}_unit"
             if not any(fk["name"] == name for fk in inspect(conn).get_foreign_keys(child)):
                 conn.execute(text(f"ALTER TABLE {child} ADD CONSTRAINT {name} FOREIGN KEY ({field}, access_unit_id) REFERENCES {parent}(id, access_unit_id)"))
+        conn.execute(text("UPDATE multiunit_migration SET completed=TRUE WHERE id=1"))
     return initial
