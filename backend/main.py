@@ -392,7 +392,11 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
     db.query(LoginAttempt).filter(LoginAttempt.remote_key == remote_key).delete(synchronize_session=False)
     request.session.clear()
     request.session["username"] = user.username
-    if user.role != "admin":
+    if user.role == "admin":
+        from sqlalchemy import text
+        default_unit=db.execute(text("SELECT a.id FROM multiunit_migration m JOIN access_units a ON a.id=m.initial_unit_id WHERE m.id=1 AND a.active=TRUE")).scalar_one_or_none()
+        if default_unit is not None: request.session["selected_unit_id"]=default_unit
+    else:
         from .multiunit_scope import resolve_unit
         try:
             resolve_unit(db, request, user, os.getenv("ADMIN_USERNAME", "").strip())
