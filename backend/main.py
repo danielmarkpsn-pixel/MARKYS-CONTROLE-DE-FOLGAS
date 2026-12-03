@@ -690,16 +690,18 @@ def export_employees(request: Request, user: User = Depends(operational_user), d
                              headers={"Content-Disposition":"attachment; filename=funcionarios-markys.csv"})
 
 @app.get("/api/leave-types")
-def list_leave_types(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def list_leave_types(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    unit_id = employee_scope(db, request, user)
     return [{"id":t.id,"name":t.name,"description":t.description,"days_validity":t.days_validity,"active":t.active}
-            for t in db.scalars(select(LeaveType).order_by(LeaveType.name)).all()]
+            for t in db.scalars(select(LeaveType).where(LeaveType.access_unit_id == unit_id).order_by(LeaveType.name)).all()]
 
 @app.post("/api/leave-types", status_code=201)
 def create_leave_type(payload: LeaveTypeIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
+    unit_id = employee_scope(db, request, user)
     name = payload.name.strip()
-    if db.scalar(select(LeaveType).where(LeaveType.name == name)):
+    if db.scalar(select(LeaveType).where(LeaveType.access_unit_id == unit_id).where(LeaveType.name == name)):
         raise HTTPException(409, "Este tipo de folga já existe.")
-    item = LeaveType(name=name, description=payload.description, days_validity=payload.days_validity)
+    item = LeaveType(access_unit_id=unit_id, name=name, description=payload.description, days_validity=payload.days_validity)
     try:
         db.add(item); db.flush(); audit(db, request, "CREATE", "leave_type", item.id, name); db.commit(); db.refresh(item)
     except IntegrityError:
@@ -708,8 +710,9 @@ def create_leave_type(payload: LeaveTypeIn, request: Request, user: User = Depen
     return {"id":item.id,"name":item.name,"description":item.description,"days_validity":item.days_validity,"active":item.active}
 
 @app.get("/api/grants")
-def list_grants(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    items = db.scalars(select(LeaveGrant).order_by(LeaveGrant.event_date.desc(), LeaveGrant.id.desc())).all()
+def list_grants(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    unit_id = employee_scope(db, request, user)
+    items = db.scalars(select(LeaveGrant).where(LeaveGrant.access_unit_id == unit_id).order_by(LeaveGrant.event_date.desc(), LeaveGrant.id.desc())).all()
     today = date.today()
     return [{"id":g.id,"employee_id":g.employee_id,"employee":g.employee.name,"category":g.employee.category,
              "leave_type_id":g.leave_type_id,"leave_type":g.leave_type.name,"description":g.description,
@@ -719,18 +722,20 @@ def list_grants(user: User = Depends(current_user), db: Session = Depends(get_db
 
 @app.post("/api/grants", status_code=201)
 def create_grant(payload: GrantIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
-    employee = db.get(Employee, payload.employee_id); leave_type = db.get(LeaveType, payload.leave_type_id)
+    unit_id = employee_scope(db, request, user)
+    employee = db.scalar(select(Employee).where(Employee.id == payload.employee_id, Employee.access_unit_id == unit_id)); leave_type = db.scalar(select(LeaveType).where(LeaveType.id == payload.leave_type_id, LeaveType.access_unit_id == unit_id))
     if not employee or not employee.active or employee.exit_date is not None: raise HTTPException(404, "Funcionário ativo não encontrado.")
     if not leave_type or not leave_type.active: raise HTTPException(404, "Tipo de folga ativo não encontrado.")
-    item = LeaveGrant(employee_id=employee.id, leave_type_id=leave_type.id, description=payload.description,
+    item = LeaveGrant(access_unit_id=unit_id, employee_id=employee.id, leave_type_id=leave_type.id, description=payload.description,
                       event_date=payload.event_date, total_amount=payload.quantity, available_amount=payload.quantity,
                       created_by=user.username)
     db.add(item); db.flush(); audit(db, request, "CREDIT", "leave_grant", item.id, str(payload.quantity)); db.commit(); db.refresh(item)
     return {"id":item.id,"available_amount":float(item.available_amount)}
 
 @app.get("/api/grants/{grant_id}")
-def get_grant(grant_id: int, user: User = Depends(operational_user), db: Session = Depends(get_db)):
-    grant = db.get(LeaveGrant, grant_id)
+def get_grant(request: Request, grant_id: int, user: User = Depends(operational_user), db: Session = Depends(get_db)):
+    unit_id = employee_scope(db, request, user)
+    grant = db.scalar(select(LeaveGrant).where(LeaveGrant.id == grant_id, LeaveGrant.access_unit_id == unit_id))
     if not grant: raise HTTPException(404, "Crédito de folga não encontrado.")
     return {"id":grant.id,"employee_id":grant.employee_id,"leave_type_id":grant.leave_type_id,
             "description":grant.description,"event_date":grant.event_date.isoformat(),
@@ -740,16 +745,17 @@ def get_grant(grant_id: int, user: User = Depends(operational_user), db: Session
 @app.put("/api/grants/{grant_id}")
 def update_grant(grant_id: int, payload: GrantIn, request: Request,
                  user: User = Depends(operational_user), db: Session = Depends(get_db)):
-    grant = db.scalar(select(LeaveGrant).where(LeaveGrant.id == grant_id).with_for_update())
+    unit_id = employee_scope(db, request, user)
+    grant = db.scalar(select(LeaveGrant).where(LeaveGrant.access_unit_id == unit_id).where(LeaveGrant.id == grant_id).with_for_update())
     if not grant: raise HTTPException(404, "Crédito de folga não encontrado.")
-    employee = db.get(Employee, payload.employee_id)
-    leave_type = db.get(LeaveType, payload.leave_type_id)
+    employee = db.scalar(select(Employee).where(Employee.id == payload.employee_id, Employee.access_unit_id == unit_id))
+    leave_type = db.scalar(select(LeaveType).where(LeaveType.id == payload.leave_type_id, LeaveType.access_unit_id == unit_id))
     if not employee or not employee.active or employee.exit_date is not None:
         raise HTTPException(404, "Funcionário ativo não encontrado.")
     if not leave_type or not leave_type.active:
         raise HTTPException(404, "Tipo de folga ativo não encontrado.")
     used = Decimal(str(grant.total_amount)) - Decimal(str(grant.available_amount))
-    has_history = (db.scalar(select(func.count()).select_from(LeaveHistory).where(LeaveHistory.grant_id == grant.id)) or 0) > 0
+    has_history = (db.scalar(select(func.count()).select_from(LeaveHistory).where(LeaveHistory.access_unit_id == unit_id).where(LeaveHistory.grant_id == grant.id)) or 0) > 0
     if has_history and (payload.employee_id != grant.employee_id or payload.leave_type_id != grant.leave_type_id or payload.event_date != grant.event_date):
         raise HTTPException(409, "Este crédito já tem gozos no histórico. Funcionário, tipo e data do evento não podem ser alterados.")
     if payload.quantity < used:
@@ -766,18 +772,20 @@ def update_grant(grant_id: int, payload: GrantIn, request: Request,
 
 @app.delete("/api/grants/{grant_id}")
 def delete_grant(grant_id: int, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
-    grant = db.scalar(select(LeaveGrant).where(LeaveGrant.id == grant_id).with_for_update())
+    unit_id = employee_scope(db, request, user)
+    grant = db.scalar(select(LeaveGrant).where(LeaveGrant.access_unit_id == unit_id).where(LeaveGrant.id == grant_id).with_for_update())
     if not grant: raise HTTPException(404, "Crédito de folga não encontrado.")
-    if (db.scalar(select(func.count()).select_from(LeaveHistory).where(LeaveHistory.grant_id == grant.id)) or 0) > 0:
+    if (db.scalar(select(func.count()).select_from(LeaveHistory).where(LeaveHistory.access_unit_id == unit_id).where(LeaveHistory.grant_id == grant.id)) or 0) > 0:
         raise HTTPException(409, "Este crédito possui histórico de gozo e não pode ser excluído.")
     audit(db, request, "DELETE_CREDIT", "leave_grant", grant.id, "crédito sem histórico excluído")
     db.delete(grant); db.commit()
     return {"ok":True}
 
 @app.get("/api/history")
-def list_history(month: int | None = None, year: int | None = None, category: str | None = None,
+def list_history(request: Request, month: int | None = None, year: int | None = None, category: str | None = None,
                  user: User = Depends(current_user), db: Session = Depends(get_db)):
-    stmt = select(LeaveHistory).join(Employee, LeaveHistory.employee_id == Employee.id).order_by(LeaveHistory.leave_date.desc(), LeaveHistory.id.desc())
+    unit_id = employee_scope(db, request, user)
+    stmt = select(LeaveHistory).where(LeaveHistory.access_unit_id == unit_id).join(Employee, LeaveHistory.employee_id == Employee.id).order_by(LeaveHistory.leave_date.desc(), LeaveHistory.id.desc())
     if month is not None:
         if month < 1 or month > 12: raise HTTPException(422, "Mês inválido.")
         stmt = stmt.where(func.extract("month", LeaveHistory.leave_date) == month)
@@ -790,24 +798,26 @@ def list_history(month: int | None = None, year: int | None = None, category: st
 
 @app.post("/api/history", status_code=201)
 def use_leave(payload: UseIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
-    grant = db.scalar(select(LeaveGrant).where(LeaveGrant.id == payload.grant_id).with_for_update())
+    unit_id = employee_scope(db, request, user)
+    grant = db.scalar(select(LeaveGrant).where(LeaveGrant.access_unit_id == unit_id).where(LeaveGrant.id == payload.grant_id).with_for_update())
     if not grant: raise HTTPException(404, "Crédito de folga não encontrado.")
-    leave_type = db.get(LeaveType, grant.leave_type_id)
-    employee = db.get(Employee, grant.employee_id)
+    leave_type = db.scalar(select(LeaveType).where(LeaveType.id == grant.leave_type_id, LeaveType.access_unit_id == unit_id))
+    employee = db.scalar(select(Employee).where(Employee.id == grant.employee_id, Employee.access_unit_id == unit_id))
+    if not employee or not leave_type: raise HTTPException(409, "Vínculo de unidade inválido.")
     last_day = grant.event_date + timedelta(days=leave_type.days_validity)
     if payload.leave_date > last_day: raise HTTPException(422, "A data de gozo ultrapassa a validade deste crédito.")
     if payload.leave_date < grant.event_date: raise HTTPException(422, "A data de gozo não pode anteceder o evento que gerou a folga.")
-    if db.scalar(select(LeaveHistory).where(LeaveHistory.employee_id == employee.id, LeaveHistory.leave_date == payload.leave_date)):
+    if db.scalar(select(LeaveHistory).where(LeaveHistory.access_unit_id == unit_id).where(LeaveHistory.employee_id == employee.id, LeaveHistory.leave_date == payload.leave_date)):
         raise HTTPException(409, "Já existe uma solicitação para este funcionário nesta data.")
     if payload.quantity > Decimal(str(grant.available_amount)): raise HTTPException(422, "Quantidade maior que o saldo disponível.")
     if employee.category:
-        limit = db.scalar(select(LeaveLimit).where(LeaveLimit.category == employee.category))
+        limit = db.scalar(select(LeaveLimit).where(LeaveLimit.access_unit_id == unit_id).where(LeaveLimit.category == employee.category))
         if limit:
-            scheduled = db.scalar(select(func.count()).select_from(LeaveHistory).join(Employee).where(
+            scheduled = db.scalar(select(func.count()).select_from(LeaveHistory).where(LeaveHistory.access_unit_id == unit_id).join(Employee).where(
                 Employee.category == employee.category, LeaveHistory.leave_date == payload.leave_date)) or 0
-            if scheduled >= limit.daily_limit:
+            if limit.daily_limit is not None and scheduled >= limit.daily_limit:
                 raise HTTPException(409, f"Limite diário da categoria atingido ({limit.daily_limit}).")
-    item = LeaveHistory(employee_id=employee.id, grant_id=grant.id, requested_at=payload.requested_at or date.today(),
+    item = LeaveHistory(access_unit_id=unit_id, employee_id=employee.id, grant_id=grant.id, requested_at=payload.requested_at or date.today(),
                         leave_date=payload.leave_date, amount=payload.quantity, shift=payload.shift.strip(),
                         created_by=user.username)
     grant.available_amount = Decimal(str(grant.available_amount)) - payload.quantity
@@ -820,9 +830,10 @@ def use_leave(payload: UseIn, request: Request, user: User = Depends(operational
 
 @app.delete("/api/history/{history_id}")
 def delete_history(history_id: int, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
-    item = db.scalar(select(LeaveHistory).where(LeaveHistory.id == history_id).with_for_update())
+    unit_id = employee_scope(db, request, user)
+    item = db.scalar(select(LeaveHistory).where(LeaveHistory.access_unit_id == unit_id).where(LeaveHistory.id == history_id).with_for_update())
     if not item: raise HTTPException(404, "Registro de histórico não encontrado.")
-    grant = db.scalar(select(LeaveGrant).where(LeaveGrant.id == item.grant_id).with_for_update())
+    grant = db.scalar(select(LeaveGrant).where(LeaveGrant.access_unit_id == unit_id).where(LeaveGrant.id == item.grant_id).with_for_update())
     if not grant: raise HTTPException(409, "Crédito vinculado não encontrado; revise o banco antes de cancelar.")
     grant.available_amount = Decimal(str(grant.available_amount)) + Decimal(str(item.amount))
     audit(db, request, "CANCEL_USE", "leave_history", item.id, "Cancelamento e devolução do saldo")
@@ -830,12 +841,14 @@ def delete_history(history_id: int, request: Request, user: User = Depends(opera
     return {"ok":True,"available_amount":float(grant.available_amount)}
 
 @app.get("/api/limits")
-def list_limits(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return [{"id":x.id,"category":x.category,"daily_limit":x.daily_limit} for x in db.scalars(select(LeaveLimit).order_by(LeaveLimit.category)).all()]
+def list_limits(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    unit_id = employee_scope(db, request, user)
+    return [{"id":x.id,"category":x.category,"daily_limit":x.daily_limit} for x in db.scalars(select(LeaveLimit).where(LeaveLimit.access_unit_id == unit_id).order_by(LeaveLimit.category)).all()]
 
 @app.post("/api/limits")
 def save_limit(payload: LimitIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
-    item = db.scalar(select(LeaveLimit).where(LeaveLimit.category == payload.category.strip()))
+    unit_id = employee_scope(db, request, user)
+    item = db.scalar(select(LeaveLimit).where(LeaveLimit.access_unit_id == unit_id).where(LeaveLimit.category == payload.category.strip()))
     if payload.daily_limit is None:
         if item:
             audit(db, request, "DELETE_LIMIT", "leave_limit", item.id, "limite removido")
@@ -843,16 +856,17 @@ def save_limit(payload: LimitIn, request: Request, user: User = Depends(operatio
         return {"category":payload.category.strip(),"daily_limit":None}
     if item: item.daily_limit = payload.daily_limit
     else:
-        item = LeaveLimit(category=payload.category.strip(), daily_limit=payload.daily_limit); db.add(item)
+        item = LeaveLimit(access_unit_id=unit_id, category=payload.category.strip(), daily_limit=payload.daily_limit); db.add(item)
     db.flush(); audit(db, request, "SET_LIMIT", "leave_limit", item.id, str(payload.daily_limit)); db.commit()
     return {"category":item.category,"daily_limit":item.daily_limit}
 
 
 @app.get("/api/balances")
-def balances(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def balances(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    unit_id = employee_scope(db, request, user)
     rows=[]; today=date.today()
-    for e in db.scalars(select(Employee).where(Employee.active.is_(True)).order_by(Employee.name)).all():
-        grants=db.scalars(select(LeaveGrant).where(LeaveGrant.employee_id==e.id)).all()
+    for e in db.scalars(select(Employee).where(Employee.access_unit_id == unit_id).where(Employee.active.is_(True)).order_by(Employee.name)).all():
+        grants=db.scalars(select(LeaveGrant).where(LeaveGrant.access_unit_id == unit_id).where(LeaveGrant.employee_id==e.id)).all()
         for g in grants:
             end=g.event_date+timedelta(days=g.leave_type.days_validity)
             if g.leave_type.active and Decimal(str(g.available_amount)) > 0 and today <= end:
@@ -861,10 +875,11 @@ def balances(user: User = Depends(current_user), db: Session = Depends(get_db)):
     return rows
 
 @app.get("/api/reports/history.csv")
-def export_history(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def export_history(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    unit_id = employee_scope(db, request, user)
     out=io.StringIO(); writer=csv.writer(out, delimiter=";")
     writer.writerow(["Funcionário","Categoria","Tipo de folga","Data de gozo","Data da solicitação","Quantidade","Turno","Registrado por"])
-    for h in db.scalars(select(LeaveHistory).order_by(LeaveHistory.leave_date.desc())).all():
+    for h in db.scalars(select(LeaveHistory).where(LeaveHistory.access_unit_id == unit_id).order_by(LeaveHistory.leave_date.desc())).all():
         writer.writerow([h.employee.name,h.employee.category or "",h.grant.leave_type.name,h.leave_date.isoformat(),
                          h.requested_at.isoformat(),str(h.amount),h.shift,h.created_by])
     out.seek(0)
