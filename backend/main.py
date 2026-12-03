@@ -262,10 +262,20 @@ def health():
     return {"status":"ok", "application":"MARKYS Controle de Folgas", "version":"0.4.0"}
 
 @app.get("/api/unit")
-def get_unit():
+def get_unit(request: Request, db: Session = Depends(get_db)):
     if APP_ENV == "production":
-        name = os.getenv("MARKYS_UNIT_NAME", "").strip()
-        return {"configured": bool(name), "name": name or None}
+        username = request.session.get("username")
+        user = db.scalar(select(User).where(User.username == username, User.active.is_(True))) if username else None
+        if not user:
+            return {"configured": True, "name": "MARKYS"}
+        from .multiunit_scope import resolve_unit
+        try:
+            unit = resolve_unit(db, request, user, os.getenv("ADMIN_USERNAME", "").strip())
+        except HTTPException as exc:
+            if exc.status_code == 409 and user.role == "admin":
+                return {"configured": True, "name": "Selecione uma unidade", "id": None}
+            raise
+        return {"configured": True, **unit}
     config_path = DATA_DIR / "unit.json"
     if not config_path.exists():
         return {"configured": False, "name": None}
@@ -369,6 +379,13 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
     db.query(LoginAttempt).filter(LoginAttempt.remote_key == remote_key).delete(synchronize_session=False)
     request.session.clear()
     request.session["username"] = user.username
+    if user.role != "admin":
+        from .multiunit_scope import resolve_unit
+        try:
+            resolve_unit(db, request, user, os.getenv("ADMIN_USERNAME", "").strip())
+        except HTTPException:
+            request.session.clear()
+            raise
     audit(db, request, "LOGIN", "user", user.id)
     db.commit()
     return {"username": user.username, "role": user.role}
@@ -385,6 +402,7 @@ def list_users(user: User = Depends(admin_user), db: Session = Depends(get_db)):
 
 @app.post("/api/users", status_code=201)
 def create_user(payload: UserIn, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    raise HTTPException(410, "Use o cadastro de CPF e unidade.")
     if payload.role != "usuario":
         raise HTTPException(403, "Somente o administrador principal pode ter perfil administrativo.")
     username = payload.username.strip()
@@ -891,3 +909,15 @@ def audit_log(user: User = Depends(admin_user), db: Session = Depends(get_db)):
     return [{"id":a.id,"username":a.username,"action":a.action,"entity":a.entity,"entity_id":a.entity_id,
              "detail":a.detail,"created_at":a.created_at.isoformat()}
             for a in db.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(500)).all()]
+
+# Multiunit administration: staging only until migration and tests are complete.
+from .multiunit_admin import build_multiunit_admin_router
+from .multiunit_scope import select_owner_unit
+app.include_router(build_multiunit_admin_router(admin_user, normalize_cpf, hash_password, audit))
+
+class UnitSelectionIn(BaseModel):
+    unit_id: int = Field(gt=0)
+
+@app.post("/api/admin/select-unit")
+def choose_unit(payload: UnitSelectionIn, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    return select_owner_unit(db, request, user, os.getenv("ADMIN_USERNAME", "").strip(), payload.unit_id)
