@@ -1,4 +1,6 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+import csv
+from io import StringIO
 from io import BytesIO
 from xml.sax.saxutils import escape
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -97,6 +99,39 @@ def make_pdf(groups, unit_name, start, end):
     out.seek(0)
     return out
 
+def unified_rows(groups):
+    rows=[]
+    for key,items in groups.items():
+        for item in items:
+            start=item["data_inicio"]
+            end=item["data_final"] if key=="ferias" else item["retorno_previsto"]-timedelta(days=1) if key=="licencas" else start
+            rows.append((item["funcionario"],LABELS[key],start,end))
+    return sorted(rows,key=lambda r:(r[0].casefold(),r[2],r[1]))
+
+def make_csv(groups):
+    out=StringIO()
+    writer=csv.writer(out,delimiter=";")
+    writer.writerow(["Nome","Tipo","Data inicial","Data final"])
+    for row in unified_rows(groups):
+        values=[display(v) for v in row]
+        if values[0].lstrip().startswith(("=","+","-","@")): values[0]="'"+values[0]
+        writer.writerow(values)
+    return BytesIO(out.getvalue().encode("utf-8-sig"))
+
+def make_list_pdf(groups,unit_name,start,end):
+    out=BytesIO()
+    doc=SimpleDocTemplate(out,pagesize=landscape(A4),leftMargin=30,rightMargin=30,topMargin=30,bottomMargin=30)
+    styles=getSampleStyleSheet()
+    cell=ParagraphStyle("ListCell",fontName="Helvetica",fontSize=10,leading=13)
+    head=ParagraphStyle("ListHead",parent=cell,fontName="Helvetica-Bold",textColor=colors.white)
+    rows=[[Paragraph(x,head) for x in ("Nome","Tipo","Data inicial","Data final")]]
+    rows.extend([[Paragraph(escape(display(v)),cell) for v in row] for row in unified_rows(groups)])
+    table=LongTable(rows,colWidths=[doc.width*x for x in (.46,.20,.17,.17)],repeatRows=1)
+    table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#087F75")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#F0F7F6")]),("VALIGN",(0,0),(-1,-1),"TOP"),("BOTTOMPADDING",(0,0),(-1,-1),8),("TOPPADDING",(0,0),(-1,-1),8)]))
+    doc.build([Paragraph(escape(unit_name),styles["Heading2"]),Paragraph(f"Relatório | {display(start)} a {display(end)}",styles["Normal"]),Spacer(1,12),table])
+    out.seek(0)
+    return out
+
 def build_router(current_user,employee_scope):
     router=APIRouter(prefix="/api/expanded-reports")
     @router.get("/export/{format}")
@@ -105,9 +140,9 @@ def build_router(current_user,employee_scope):
         name=db.scalar(select(AccessUnit.name).where(AccessUnit.id==unit))
         try: start,end=bounds(reference,period)
         except OverflowError: raise HTTPException(422,"Data inválida.")
-        if format not in ("pdf","xlsx"): raise HTTPException(422,"Formato inválido.")
+        if format not in ("pdf","xlsx","csv"): raise HTTPException(422,"Formato inválido.")
         groups=collect(db,unit,start,end)
-        out=make_pdf(groups,name,start,end) if format=="pdf" else make_excel(groups,name,start,end)
-        media="application/pdf" if format=="pdf" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        out=make_list_pdf(groups,name,start,end) if format=="pdf" else make_csv(groups) if format=="csv" else make_excel(groups,name,start,end)
+        media="application/pdf" if format=="pdf" else "text/csv; charset=utf-8" if format=="csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         return StreamingResponse(out,media_type=media,headers={"Content-Disposition":f"attachment; filename=markys-{period}-{start}.{format}","Cache-Control":"no-store"})
     return router
