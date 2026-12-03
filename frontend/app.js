@@ -113,6 +113,22 @@ async function refresh() {
   $("#metric-active").textContent=employees.filter(e=>e.active&&!offIds.has(Number(e.id))).length;
   $("#metric-month").textContent=dashboardHistory.filter(h=>String(h.leave_date).startsWith(today.slice(0,7))).length;
   if($("#today-leaves"))$("#today-leaves").innerHTML=todays.length?todays.map(x=>'<article class="person-row"><span class="person-avatar">'+esc((x.employee||"?").trim().charAt(0).toUpperCase())+'</span><div><strong>'+esc(x.employee)+'</strong><small>'+esc(x.category||"Equipe")+' · '+esc(x.shift||"Folga")+'</small></div><span class="person-tag">De folga</span></article>').join(""):'<div class="dashboard-empty"><strong>Nenhuma folga programada para hoje</strong><p>Todos os funcionários estão disponíveis.</p></div>';
+  try {
+    const daily=await api("/api/expanded-dashboard?reference="+encodeURIComponent(today));
+    $("#metric-active").textContent=daily.available;
+    const renderDaily=(selector,rows,tag,empty,detail)=> {
+      const el=$(selector); if(!el)return;
+      el.innerHTML=rows.length?rows.map(x=>'<article class="person-row"><span class="person-avatar">'+esc((x.employee||"?").charAt(0))+'</span><div><strong>'+esc(x.employee)+'</strong><small>'+esc(x.category||"Equipe")+' · '+esc(detail(x))+'</small></div><span class="person-tag">'+esc(tag)+'</span></article>').join(""):'<div class="dashboard-empty"><strong>'+esc(empty)+'</strong></div>';
+    };
+    const brDate=d=>String(d||"").split("-").reverse().join("/");
+    renderDaily("#today-vacations",daily.vacations,"De férias","Nenhum funcionário de férias hoje.",x=>"Até "+brDate(x.end));
+    renderDaily("#today-licenses",daily.licenses,"De licença","Nenhum funcionário de licença hoje.",x=>"Retorno: "+brDate(x.expected_return));
+    $("#today-notices").innerHTML=daily.notices.length?daily.notices.map(n=>'<article class="person-row"><div><strong>'+esc(n.title)+'</strong><small>'+esc(n.kind)+'</small><p>'+esc(n.description||"")+'</p></div></article>').join(""):'<div class="dashboard-empty"><strong>Nenhum aviso ou lembrete para hoje.</strong></div>';
+    if(!todays.length) $("#today-leaves").innerHTML='<div class="dashboard-empty"><strong>Nenhuma folga programada para hoje.</strong><p>Consulte também férias e licenças.</p></div>';
+  } catch(error) {
+    $("#metric-active").textContent="—";
+    for(const selector of ["#today-vacations","#today-licenses","#today-notices"]) if($(selector))$(selector).textContent="Não foi possível carregar os dados.";
+  }
   const birthdays=employees.filter(e=>e.active&&e.birth_date&&e.birth_date.slice(5)===today.slice(5)).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
   if($("#today-birthdays"))$("#today-birthdays").innerHTML=birthdays.length?birthdays.map(x=>'<article class="person-row birthday-row"><span class="person-avatar birthday-avatar">🎉</span><div><strong>'+esc(x.name)+'</strong><small>'+esc(x.category||"Nossa equipe")+'</small><p class="birthday-message">🎂 Parabéns pelo seu dia! Que seu novo ciclo seja repleto de saúde, alegria e conquistas!</p></div></article>').join(""):'<div class="dashboard-empty"><strong>Nenhum aniversariante hoje</strong><p>Quando houver aniversário, a comemoração aparecerá aqui.</p></div>';
   fillSelect("#leave-employee-filter",employees.filter(e=>e.active),e=>e.name,"Selecione funcionário");
