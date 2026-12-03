@@ -33,7 +33,18 @@ def build_multiunit_admin_router(admin_user, normalize_cpf, hash_password, audit
                 "INSERT INTO access_units(name) VALUES (:name) RETURNING id, name, active"
             ), {"name": name}).mappings().one()
             result = dict(row)
-            audit(db, request, "CREATE", "access_unit", result["id"], name)
+            for name, description, validity in (
+                ("Ação", "Folga por participação em ação", 45),
+                ("TRE", "Folga relacionada ao TRE", 1825),
+                ("Campanha", "Folga por campanha", 45),
+                ("Natalícia", "Folga natalícia", 365),
+                ("Doação de Sangue", "Folga por doação de sangue", 45),
+            ):
+                db.execute(text("""
+                    INSERT INTO leave_types(name, description, days_validity, active, access_unit_id)
+                    VALUES (:name, :description, :validity, TRUE, :unit)
+                """), {"name": name, "description": description, "validity": validity, "unit": result["id"]})
+            audit(db, request, "CREATE", "access_unit", result["id"], result["name"])
             db.commit()
             return result
         except IntegrityError:
