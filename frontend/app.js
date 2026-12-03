@@ -130,8 +130,9 @@ async function refresh() {
   fillDatalist("#category-codes",lookups.cbos.map(x=>x.category));
   fillDatalist("#history-category-codes",lookups.cbos.map(x=>x.category).concat(employees.map(x=>x.category)));
   if(window.__role==="admin") {
-    const [users,audit]=await Promise.all([api("/api/users"),api("/api/audit")]);
-    table("#user-list",["ID","Usuário","Perfil","Ativo","Criado em","Ações"],users.map(u=>[u.id,u.username,u.role,u.active?"Sim":"Não",u.created_at,"Gerenciar"]));
+    const [users,audit,units]=await Promise.all([api("/api/users"),api("/api/audit"),api("/api/admin/units")]);
+    const unitNames=new Map(units.map(u=>[u.id,u.name]));
+    table("#user-list",["ID","CPF / Usuário","Perfil","Unidade","Ativo","Criado em","Ações"],users.map(u=>[u.id,u.username,u.role,u.role==="admin"?"Todas as unidades":(unitNames.get(u.access_unit_id)||"Sem unidade"),u.active?"Sim":"Não",u.created_at,"Gerenciar"]));
     $("#user-list")?.querySelectorAll("tbody tr").forEach((tr,i)=>{
       const user=users[i]; if(!user)return;const td=tr.lastElementChild;td.textContent="";
       const toggle=document.createElement("button");toggle.className="secondary";toggle.textContent=user.active?"Desativar":"Ativar";
