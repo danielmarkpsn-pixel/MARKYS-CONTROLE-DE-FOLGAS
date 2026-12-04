@@ -20,14 +20,15 @@ def display(value):
     if isinstance(value,(date,datetime)): return value.strftime("%d/%m/%Y")
     return str(value)
 
-def unified_rows(groups):
-    rows=[]
-    for key,items in groups.items():
-        for item in items:
-            start=item["data_inicio"]
-            end=item["data_final"] if key=="ferias" else item["retorno_previsto"]-timedelta(days=1) if key=="licencas" else start
-            rows.append((item["funcionario"],LABELS[key],start,end))
-    return sorted(rows,key=lambda r:(r[0].casefold(),r[2],r[1]))
+def grouped_sections(groups):
+    grouped={}
+    for item in groups["folgas"]:
+        entry=grouped.setdefault(item["employee_id"],[item["funcionario"],[]])
+        entry[1].append(display(item["data_inicio"])+(" (½)" if item["quantidade"]==0.5 else ""))
+    yield "FOLGAS",("Nome","Datas de usufruto"),[(name,", ".join(dates)) for name,dates in sorted(grouped.values(),key=lambda x:x[0].casefold())],(.40,.60)
+    for key in ("ferias","licencas"):
+        items=sorted(groups[key],key=lambda x:(x["funcionario"].casefold(),x["data_inicio"]))
+        yield LABELS[key],("Nome","Data inicial","Data final"),[(x["funcionario"],x["data_inicio"],x["data_final"] if key=="ferias" else x["retorno_previsto"]-timedelta(days=1)) for x in items],(.60,.20,.20)
 
 def make_list_pdf(groups,unit_name,start,end,title):
     out=BytesIO()
@@ -35,11 +36,18 @@ def make_list_pdf(groups,unit_name,start,end,title):
     styles=getSampleStyleSheet()
     cell=ParagraphStyle("ListCell",fontName="Helvetica",fontSize=10,leading=13)
     head=ParagraphStyle("ListHead",parent=cell,fontName="Helvetica-Bold",textColor=colors.white)
-    rows=[[Paragraph(x,head) for x in ("Nome","Tipo","Data inicial","Data final")]]
-    rows.extend([[Paragraph(escape(display(v)),cell) for v in row] for row in unified_rows(groups)])
-    table=LongTable(rows,colWidths=[doc.width*x for x in (.46,.20,.17,.17)],repeatRows=1)
-    table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#087F75")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#F0F7F6")]),("VALIGN",(0,0),(-1,-1),"TOP"),("BOTTOMPADDING",(0,0),(-1,-1),8),("TOPPADDING",(0,0),(-1,-1),8)]))
-    doc.build([Paragraph(escape(unit_name),styles["Heading2"]),Paragraph(escape(title),styles["Heading2"]),Paragraph(f"{display(start)} a {display(end)}",styles["Normal"]),Spacer(1,12),table])
+    story=[Paragraph(escape(unit_name),styles["Heading2"]),Paragraph(escape(title),styles["Heading2"]),Paragraph(f"{display(start)} a {display(end)}",styles["Normal"])]
+    for label,headers,items,widths in grouped_sections(groups):
+        story.extend([Spacer(1,12),Paragraph(label,styles["Heading2"])])
+        if not items:
+            story.append(Paragraph("Nenhum registro no período.",styles["Normal"]))
+            continue
+        rows=[[Paragraph(x,head) for x in headers]]
+        rows.extend([[Paragraph(escape(display(v)),cell) for v in row] for row in items])
+        table=LongTable(rows,colWidths=[doc.width*x for x in widths],repeatRows=1,splitInRow=1)
+        table.setStyle(TableStyle([("BACKGROUND",(0,0),(-1,0),colors.HexColor("#087F75")),("ROWBACKGROUNDS",(0,1),(-1,-1),[colors.white,colors.HexColor("#F0F7F6")]),("VALIGN",(0,0),(-1,-1),"TOP"),("BOTTOMPADDING",(0,0),(-1,-1),8),("TOPPADDING",(0,0),(-1,-1),8)]))
+        story.append(table)
+    doc.build(story)
     out.seek(0)
     return out
 
