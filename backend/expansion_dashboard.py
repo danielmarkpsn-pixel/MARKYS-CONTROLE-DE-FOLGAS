@@ -1,4 +1,5 @@
 from datetime import date, timedelta
+from calendar import monthrange
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -25,6 +26,6 @@ def build_router(current_user, employee_scope):
                 e=names[l.employee_id]
                 licenses.append(dict(employee_id=e.id,employee=e.name,category=e.category,expected_return=l.start_date+timedelta(days=l.days)))
         absent=off|{v["employee_id"] for v in vacations}|{l["employee_id"] for l in licenses}
-        notices=db.scalars(select(CalendarNotice).where(CalendarNotice.access_unit_id==unit,CalendarNotice.event_date==reference).order_by(CalendarNotice.id)).all()
-        return dict(available=len(set(names)-absent),vacations=sorted(vacations,key=lambda x:x["employee"].casefold()),licenses=sorted(licenses,key=lambda x:x["employee"].casefold()),notices=[dict(id=n.id,title=n.title,description=n.description,kind=n.kind) for n in notices])
+        notices=db.scalars(select(CalendarNotice).where(CalendarNotice.access_unit_id==unit,CalendarNotice.event_date>=reference.replace(day=1),CalendarNotice.event_date<=reference.replace(day=monthrange(reference.year,reference.month)[1])).order_by(CalendarNotice.event_date,CalendarNotice.id)).all()
+        return dict(available=len(set(names)-absent),vacations=sorted(vacations,key=lambda x:x["employee"].casefold()),licenses=sorted(licenses,key=lambda x:x["employee"].casefold()),notices=[dict(id=n.id,event_date=n.event_date,title=n.title,description=n.description,kind=n.kind) for n in notices])
     return router
