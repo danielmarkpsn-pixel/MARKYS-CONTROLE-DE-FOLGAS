@@ -103,7 +103,7 @@ async function refresh() {
   if($("#employee-grants-table")) table("#employee-grants-table",["Descrição","Data do evento","Validade","Total","Disponível","Adicionado por","Ação"],employeeGrants.map(g=>[g.description||g.leave_type,g.event_date,g.valid_until,Number(g.total_amount),Number(g.available_amount),g.created_by||"—",canOperate()?"Gerenciar":"—"]));
   if($("#employee-grants-table")) $("#employee-grants-table")?.querySelectorAll("tbody tr").forEach((tr,i)=>{const g=employeeGrants[i];if(!g)return;const td=tr.lastElementChild;td.textContent="";if(canOperate()){const b=document.createElement("button");b.className="secondary";b.textContent="Editar";b.addEventListener("click",()=>loadGrant(g.id));const del=document.createElement("button");del.className="secondary danger-button";del.textContent="Excluir";del.style.marginLeft="6px";del.addEventListener("click",async()=>{if(!confirm("Excluir esta folga e devolver o saldo ao gerenciamento?"))return;try{await api("/api/grants/"+g.id,{method:"DELETE"});await refresh()}catch(e){notify(e.message,true)}});td.append(b,del)}});
   const employeeHistory=selectedEmployee?history.filter(h=>h.employee_id===selectedEmployee):[];
-  if($("#employee-requests-table"))table("#employee-requests-table",["Data da solicitação","Descrição","Data do evento","Data do usufruto","Adicionado por"],employeeHistory.map(h=>[h.requested_at,h.leave_type,h.event_date||"—",h.leave_date,h.created_by]));
+  if($("#employee-requests-table"))renderRequestPage(employeeHistory,selectedEmployee);
   if($("#employee-expired-table"))table("#employee-expired-table",["Descrição","Data do evento","Data de validade","Quantidade"],employeeGrants.filter(g=>g.expired).map(g=>[g.description||g.leave_type,g.event_date,g.valid_until,g.available_amount]));
   if($("#available-table")) renderAvailablePage(balances);
   const now=new Date();const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
@@ -124,7 +124,7 @@ async function refresh() {
     const brDate=d=>String(d||"").split("-").reverse().join("/");
     renderDaily("#today-vacations",daily.vacations,"De férias","Nenhum funcionário de férias hoje.",x=>"Até "+brDate(x.end));
     renderDaily("#today-licenses",daily.licenses,"De licença","Nenhum funcionário de licença hoje.",x=>"Retorno: "+brDate(x.expected_return));
-    $("#today-notices").innerHTML=daily.notices.length?daily.notices.map(n=>'<article class="person-row"><div><strong>'+esc(n.title)+'</strong><small>'+esc(n.kind)+'</small><p>'+esc(n.description||"")+'</p></div></article>').join(""):'<div class="dashboard-empty"><strong>Nenhum aviso ou lembrete para hoje.</strong></div>';
+    $("#today-notices").innerHTML=daily.notices.length?daily.notices.map(n=>'<article class="person-row"><div><strong>'+esc(n.title)+'</strong><small>'+esc(n.kind+' · '+String(n.event_date||'').split('-').reverse().join('/'))+'</small><p>'+esc(n.description||"")+'</p></div></article>').join(""):'<div class="dashboard-empty"><strong>Nenhum aviso ou lembrete neste mês.</strong></div>';
     if(!todays.length) $("#today-leaves").innerHTML='<div class="dashboard-empty"><strong>Nenhuma folga programada para hoje.</strong></div>';
   } catch(error) {
     $("#metric-active").textContent="—";
@@ -132,7 +132,7 @@ async function refresh() {
   }
   const birthdays=employees.filter(e=>e.active&&e.birth_date&&e.birth_date.slice(5)===today.slice(5)).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
   if($("#today-birthdays"))$("#today-birthdays").innerHTML=birthdays.length?birthdays.map(x=>'<article class="person-row birthday-row"><span class="person-avatar birthday-avatar">🎉</span><div><strong>'+esc(x.name)+'</strong><small>'+esc(x.category||"Nossa equipe")+'</small><p class="birthday-message">🎂 Parabéns pelo seu dia! Que seu novo ciclo seja repleto de saúde, alegria e conquistas!</p></div></article>').join(""):'<div class="dashboard-empty"><strong>Nenhum aniversariante hoje</strong></div>';
-  fillSelect("#leave-employee-filter",employees.filter(e=>e.active),e=>e.name,"Selecione funcionário");
+  fillSelect("#leave-employee-filter",employees.filter(e=>e.active&&e.name.toLocaleLowerCase("pt-BR").includes($("#leave-employee-search").value.trim().toLocaleLowerCase("pt-BR"))),e=>e.name,"Selecione funcionário");
 
   fillSelect("#bank-employee",employees.filter(e=>e.active),e=>e.name);
   fillSelect("#grant-type",types.filter(t=>t.active),t=>t.name+" — "+t.days_validity+" dias");
@@ -240,15 +240,15 @@ $("#grant-form").addEventListener("submit",async ev=>{
 });
 $("#grant-cancel-edit").addEventListener("click",()=>{$("#grant-form").classList.add("hidden");clearGrantForm()});
 $("#leave-employee-filter").addEventListener("change",()=>refresh());
-$("#leave-employee-search").addEventListener("input",ev=>{const q=ev.currentTarget.value.trim().toLocaleLowerCase("pt-BR");const items=(window.__employees||[]).filter(e=>e.active&&e.name.toLocaleLowerCase("pt-BR").includes(q));fillSelect("#leave-employee-filter",items,e=>e.name,"Selecione funcionário");if(items.length===1)$("#leave-employee-filter").value=String(items[0].id);});
+$("#leave-employee-search").addEventListener("input",ev=>{const q=ev.currentTarget.value.trim().toLocaleLowerCase("pt-BR");const items=(window.__employees||[]).filter(e=>e.active&&e.name.toLocaleLowerCase("pt-BR").includes(q));fillSelect("#leave-employee-filter",items,e=>e.name,"Selecione funcionário");if(items.length===1){$("#leave-employee-filter").value=String(items[0].id);refresh().catch(e=>notify(e.message,true));}});
 $("#leave-employee-search").addEventListener("focus",()=>{const q=$("#leave-employee-search").value.trim().toLocaleLowerCase("pt-BR");const items=(window.__employees||[]).filter(e=>e.active&&e.name.toLocaleLowerCase("pt-BR").includes(q));fillSelect("#leave-employee-filter",items,e=>e.name,"Selecione funcionário");});
 document.querySelectorAll(".leave-view").forEach(b=>b.addEventListener("click",()=>{document.querySelectorAll(".leave-view").forEach(x=>x.classList.toggle("active",x===b));document.querySelectorAll(".leave-view-panel").forEach(x=>x.classList.toggle("active",x.id==="leave-view-"+b.dataset.leaveView));}));
 $("#new-grant-open").addEventListener("click",()=>{if(!$("#leave-employee-filter").value){notify("Selecione um funcionário primeiro.");return;}clearGrantForm();$("#grant-form").classList.remove("hidden");$("#grant-form").scrollIntoView({behavior:"smooth",block:"nearest"});});
 $("#grant-cancel-edit").addEventListener("click",()=>{$("#grant-form").classList.add("hidden");clearGrantForm()});
-$("#new-request-open").addEventListener("click",()=>{const sel=$("#request-grant");sel.innerHTML='<option value="">Selecione uma folga disponível</option>'+((window.__grants||[]).filter(g=>g.employee_id===Number($("#leave-employee-filter").value)&&!g.expired&&Number(g.available_amount)>0).map(g=>'<option value="'+g.id+'">'+esc(g.description||g.leave_type)+' — saldo '+g.available_amount+'</option>').join(""));$("#request-date").value=new Date().toISOString().slice(0,10);$("#request-form").classList.remove("hidden")});
+$("#new-request-open").addEventListener("click",()=>{const sel=$("#request-grant");sel.innerHTML='<option value="">Selecione uma folga disponível</option>'+((window.__grants||[]).filter(g=>g.employee_id===Number($("#leave-employee-filter").value)&&!g.expired&&Number(g.available_amount)>0).map(g=>'<option value="'+g.id+'">'+esc(g.description||g.leave_type)+' — saldo '+g.available_amount+'</option>').join(""));$("#request-date").value=new Date().toISOString().slice(0,10);$("#request-form").classList.remove("hidden");$("#request-month").value=$("#request-date").value.slice(0,7);selectedRequestDays.clear();drawRequestDays()});
 $("#request-cancel").addEventListener("click",()=>{$("#request-form").reset();$("#request-form").classList.add("hidden")});
 $("#request-grant").addEventListener("change",()=>{const g=(window.__grants||[]).find(x=>x.id===Number($("#request-grant").value));$("#request-event-date").value=g?.event_date||"";$("#request-valid-until").value=g?.valid_until||"";});
-$("#request-form").addEventListener("submit",async ev=>{ev.preventDefault();if(!canOperate())return;const v=Object.fromEntries(new FormData(ev.currentTarget).entries());try{await api("/api/history",{method:"POST",body:JSON.stringify({grant_id:Number(v.grant_id),leave_date:v.leave_date,requested_at:v.requested_at,quantity:Number(v.quantity),shift:v.shift})});$("#request-form").reset();$("#request-form").classList.add("hidden");await refresh();notify("Solicitação registrada com sucesso.")}catch(e){notify(e.message,true)}});
+$("#request-form").addEventListener("submit",async ev=>{ev.preventDefault();if(!canOperate())return;const v=Object.fromEntries(new FormData(ev.currentTarget).entries());try{if(!selectedRequestDays.size)throw new Error("Selecione ao menos uma data.");await api("/api/history/batch",{method:"POST",body:JSON.stringify({grant_id:Number(v.grant_id),leave_dates:[...selectedRequestDays],requested_at:v.requested_at,quantity:Number(v.quantity),shift:v.shift})});selectedRequestDays.clear();$("#request-form").reset();$("#request-form").classList.add("hidden");await refresh();notify("Solicitação registrada com sucesso.")}catch(e){notify(e.message,true)}});
 
 
 $("#history-filter").addEventListener("submit",ev=>{ev.preventDefault();refresh()});
@@ -311,4 +311,25 @@ function renderAvailablePage(balances){
   const make=(label,target,disabled)=>{const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent=label;b.disabled=disabled;b.onclick=()=>{host.dataset.page=String(target);renderAvailablePage(balances)};return b};
   const info=document.createElement("span");info.setAttribute("aria-live","polite");info.textContent=total?("Exibindo "+(start+1)+"–"+Math.min(start+size,total)+" de "+total+" | Página "+page+" de "+pages):"Nenhum registro";
   nav.append(make("Anterior",page-1,page===1),info,make("Próxima",page+1,page===pages));
+}
+
+const selectedRequestDays=new Set();
+function drawRequestDays(){
+ const month=$("#request-month").value,host=$("#request-days");host.replaceChildren();if(!month)return;
+ const [y,m]=month.split("-").map(Number),count=new Date(y,m,0).getDate();
+ for(let i=0;i<new Date(y,m-1,1).getDay();i++)host.append(document.createElement("span"));
+ for(let d=1;d<=count;d++){const value=month+"-"+String(d).padStart(2,"0"),b=document.createElement("button");b.type="button";b.className=selectedRequestDays.has(value)?"":"secondary";b.style.padding="5px";b.textContent=d;b.setAttribute("aria-pressed",String(selectedRequestDays.has(value)));b.onclick=()=>{if(selectedRequestDays.has(value))selectedRequestDays.delete(value);else selectedRequestDays.add(value);drawRequestDays()};host.append(b)}
+ $("#request-days-count").textContent=selectedRequestDays.size+" dia(s) · "+(selectedRequestDays.size*Number($("#request-quantity").value)).toLocaleString("pt-BR")+" folga(s)";
+}
+$("#request-month").onchange=()=>{selectedRequestDays.clear();drawRequestDays()};
+$("#request-quantity").onchange=()=>{const half=$("#request-quantity").value==="0.5";$("#request-shift").value=half?"MANHÃ":"INTEGRAL";drawRequestDays()};
+function renderRequestPage(list,employee){
+ const host=$("#employee-requests-table"),nav=$("#request-pagination"),key=($("#owner-unit-select")?.value||"")+":"+employee;
+ if(host.dataset.key!==key){host.dataset.key=key;host.dataset.page="1"}
+ const pages=Math.max(1,Math.ceil(list.length/5)),page=Math.min(pages,Math.max(1,Number(host.dataset.page)||1)),start=(page-1)*5;host.dataset.page=page;
+ table("#employee-requests-table",["Data da solicitação","Descrição","Data do evento","Data do usufruto","Adicionado por"],list.slice(start,start+5).map(h=>[h.requested_at,h.leave_type,h.event_date||"—",h.leave_date,h.created_by]));
+ nav.replaceChildren();if(!list.length)return;
+ nav.style.cssText="display:flex;justify-content:center;align-items:center;gap:12px;margin:14px 0;flex-wrap:wrap";
+ const btn=(label,target,disabled)=>{const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent=label;b.disabled=disabled;b.onclick=()=>{if(host.dataset.key!==key)return;host.dataset.page=target;renderRequestPage(list,employee)};return b};
+ const info=document.createElement("span");info.textContent="Página "+page+" de "+pages+" | "+list.length+" registros";nav.append(btn("Anterior",page-1,page===1),info,btn("Próxima",page+1,page===pages));
 }
