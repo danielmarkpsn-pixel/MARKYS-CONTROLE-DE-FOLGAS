@@ -158,14 +158,14 @@ jobs:
                       assert response.status_code==200,response.text
                       assert all(len(response.json()[k])==1 for k in ["ferias","folgas","licencas"]),response.text
                       assert records[1-i][4] not in response.text
-                  for fmt in ["pdf","xlsx"]:
-                      response=worker.get(f"/api/expanded-reports/export/{fmt}?reference={today}&period=diario")
+                  from urllib.parse import quote
+                  for period,title in [("diario","BOLETIM DIÁRIO"),("semanal","BOLETIM SEMANAL"),("mensal","BOLETIM MENSAL"),("anual","BOLETIM ANUAL")]:
+                      response=worker.get(f"/api/expanded-reports/export/pdf?reference={today}&period={period}")
                       assert response.status_code==200,response.text
-                      if fmt=="pdf": assert response.content.startswith(b"%PDF")
-                      else:
-                          book=load_workbook(BytesIO(response.content))
-                          assert book.sheetnames==["FÉRIAS","FOLGAS","LICENÇAS"]
-                          assert all(records[i][4] in [c.value for row in sheet for c in row] for sheet in book)
+                      assert response.content.startswith(b"%PDF")
+                      assert quote(title+".pdf",safe="") in response.headers["content-disposition"]
+                  for fmt in ["xlsx","csv"]:
+                      assert worker.get(f"/api/expanded-reports/export/{fmt}?reference={today}&period=diario").status_code==422
                   response=worker.get(f"/api/expanded-calendar?year={today[:4]}&month={today[5:7]}")
                   assert response.status_code==200,response.text
                   assert f"AVISO UNIDADE {i}" in response.text and f"AVISO UNIDADE {1-i}" not in response.text
