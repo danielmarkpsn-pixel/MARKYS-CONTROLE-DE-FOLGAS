@@ -34,7 +34,7 @@ def collect(db, unit, start, end):
         total = sum(p.entitlement_days for p in periods)
         result["ferias"].append(dict(id=v.id, funcionario=e.name, categoria=e.category, quantidade_periodos=len(periods), periodos=", ".join(f"{p.start_year}-{p.start_year+1}" for p in periods), periodos_solicitados=", ".join(f"{y}-{y+1}: {d} dias" for y,d in sorted(allocated)), data_prevista=v.planned_start, dias_direito=total, dias_solicitados=v.requested_days, data_usufruto=v.actual_start, data_final=final, saldo_atual=total-int(used), situacao="PROGRAMADA" if v.actual_start is None else "USUFRUTO REGISTRADO", data_inicio=initial))
     for h,e in db.execute(employees(LeaveHistory).where(LeaveHistory.leave_date.between(start,end))):
-        result["folgas"].append(dict(id=h.id, funcionario=e.name, categoria=e.category, tipo=h.grant.leave_type.name, data_inicio=h.leave_date, data_solicitacao=h.requested_at, quantidade=float(h.amount), turno=h.shift, registrado_por=h.created_by, data_evento=h.grant.event_date, validade=h.grant.event_date+timedelta(days=h.grant.leave_type.days_validity)))
+        result["folgas"].append(dict(id=h.id, employee_id=e.id, funcionario=e.name, categoria=e.category, tipo=h.grant.leave_type.name, data_inicio=h.leave_date, data_solicitacao=h.requested_at, quantidade=float(h.amount), turno=h.shift, registrado_por=h.created_by, data_evento=h.grant.event_date, validade=h.grant.event_date+timedelta(days=h.grant.leave_type.days_validity)))
     for l,e in db.execute(employees(License).where(License.start_date <= end)):
         expected = l.start_date + timedelta(days=l.days)
         if expected <= start:
