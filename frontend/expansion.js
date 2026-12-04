@@ -44,7 +44,13 @@ for(const id of ["#exp-vac-form","#exp-lic-form","#exp-notice-form"])q(id).addEv
 bindForm("#exp-lic-form","exp-lic",async f=>{const v=data(f);await send("/api/licenses"+(v.id?"/"+v.id:""),v.id?"PUT":"POST",{employee_id:+v.employee_id,certificate_date:v.certificate_date||null,start_date:v.start_date,kind:v.kind,other_kind:v.other_kind||null,days:+v.days});f.reset();returnPreview();await licenses();await refresh();status("exp-lic","Licença salva.")});
 const labels={ferias:"FÉRIAS",folgas:"FOLGAS",licencas:"LICENÇAS"};
 const reportQuery=()=>new URLSearchParams(data(q("#exp-rep-form"))).toString();
-async function reports(){const r=await api("/api/expanded-reports?"+reportQuery());const items=Object.entries(labels).flatMap(([key,label])=>r[key].map(x=>({name:x.funcionario,type:label,start:x.data_inicio,end:key==="ferias"?x.data_final:key==="licencas"?previousDay(x.retorno_previsto):x.data_inicio})));items.sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")||a.start.localeCompare(b.start));rows("#exp-report-list",["Nome","Tipo","Data inicial","Data final"],items,x=>[x.name,x.type,x.start,x.end])}
+async function reports(){
+ const r=await api("/api/expanded-reports?"+reportQuery()),host=q("#exp-report-list");host.replaceChildren();
+ const grouped=new Map();for(const x of r.folgas){if(!grouped.has(x.employee_id))grouped.set(x.employee_id,{name:x.funcionario,dates:[]});grouped.get(x.employee_id).dates.push(fmt(x.data_inicio)+(x.quantidade===0.5?" (½)":""))}
+ const sections=[["FOLGAS",["Nome","Datas de usufruto"],[...grouped.values()].sort((a,b)=>a.name.localeCompare(b.name,"pt-BR")),x=>[x.name,x.dates.join(", ")]]];
+ for(const key of ["ferias","licencas"])sections.push([labels[key],["Nome","Data inicial","Data final"],r[key].sort((a,b)=>a.funcionario.localeCompare(b.funcionario,"pt-BR")||a.data_inicio.localeCompare(b.data_inicio)),x=>[x.funcionario,x.data_inicio,key==="ferias"?x.data_final:previousDay(x.retorno_previsto)]]);
+ sections.forEach(([label,headers,items,values],i)=>{const h=document.createElement("h3"),div=document.createElement("div");h.textContent=label;div.id="exp-report-section-"+i;host.append(h,div);rows("#"+div.id,headers,items,values)});
+}
 function previousDay(value){const d=new Date(value+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)}
 bindForm("#exp-rep-form","exp-rep",reports);
 document.querySelectorAll("[data-export]").forEach(b=>b.onclick=()=>{if(q("#exp-rep-form").reportValidity())location.href="/api/expanded-reports/export/"+b.dataset.export+"?"+reportQuery()});
