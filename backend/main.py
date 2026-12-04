@@ -261,6 +261,13 @@ class UseIn(BaseModel):
     leave_date: date
     quantity: Decimal = Field(gt=0, max_digits=7, decimal_places=2)
     shift: str = Field(min_length=1, max_length=10)
+class BatchUseIn(BaseModel):
+    grant_id: int
+    requested_at: date | None = None
+    leave_dates: list[date] = Field(min_length=1,max_length=31)
+    quantity: Decimal
+    shift: str = Field(min_length=1,max_length=10)
+
 class LimitIn(BaseModel):
     category: str = Field(min_length=1, max_length=100)
     daily_limit: int | None = Field(default=None, ge=0, le=10000)
@@ -831,8 +838,7 @@ def list_history(request: Request, month: int | None = None, year: int | None = 
              "leave_type":h.grant.leave_type.name,"event_date":h.grant.event_date.isoformat(),"valid_until":(h.grant.event_date + timedelta(days=h.grant.leave_type.days_validity)).isoformat(),"leave_date":h.leave_date.isoformat(),"requested_at":h.requested_at.isoformat(),
              "quantity":float(h.amount),"shift":h.shift,"created_by":h.created_by} for h in items]
 
-@app.post("/api/history", status_code=201)
-def use_leave(payload: UseIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
+def _record_leave(payload, request, user, db):
     unit_id = employee_scope(db, request, user)
     # Serialize limit changes and scheduling within this unit.
     db.execute(text("SELECT id FROM access_units WHERE id=:unit FOR UPDATE"), {"unit": unit_id})
@@ -858,12 +864,38 @@ def use_leave(payload: UseIn, request: Request, user: User = Depends(operational
                         leave_date=payload.leave_date, amount=payload.quantity, shift=payload.shift.strip(),
                         created_by=user.username)
     grant.available_amount = Decimal(str(grant.available_amount)) - payload.quantity
+    db.add(item); db.flush(); audit(db, request, "USE", "leave_history", item.id, f"{payload.quantity} em {payload.leave_date}")
+    return {"id":item.id,"available_amount":float(grant.available_amount)}
+
+@app.post("/api/history", status_code=201)
+def use_leave(payload: UseIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
     try:
-        db.add(item); db.flush(); audit(db, request, "USE", "leave_history", item.id, f"{payload.quantity} em {payload.leave_date}"); db.commit()
+        result = _record_leave(payload, request, user, db)
+        db.commit()
+        return result
     except IntegrityError:
         db.rollback()
         raise HTTPException(409, "Já existe uma solicitação para este funcionário nesta data.")
-    return {"id":item.id,"available_amount":float(grant.available_amount)}
+
+@app.post("/api/history/batch", status_code=201)
+def use_leave_batch(payload: BatchUseIn, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
+    dates=sorted(set(payload.leave_dates))
+    if len(dates)!=len(payload.leave_dates) or len({(d.year,d.month) for d in dates})!=1:
+        raise HTTPException(422,"Selecione datas distintas do mesmo mês.")
+    if payload.quantity not in (Decimal("1"),Decimal("0.5")):
+        raise HTTPException(422,"Selecione folga integral ou meia folga.")
+    if (payload.quantity==1 and payload.shift!="INTEGRAL") or (payload.quantity==Decimal("0.5") and payload.shift not in ("MANHÃ","TARDE")):
+        raise HTTPException(422,"Turno incompatível com a quantidade.")
+    try:
+        results=[_record_leave(UseIn(grant_id=payload.grant_id,requested_at=payload.requested_at,leave_date=d,quantity=payload.quantity,shift=payload.shift),request,user,db) for d in dates]
+        db.commit()
+        return {"ids":[r["id"] for r in results],"available_amount":results[-1]["available_amount"]}
+    except HTTPException:
+        db.rollback()
+        raise
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,"Solicitação duplicada. Nenhuma folga foi registrada.")
 
 @app.delete("/api/history/{history_id}")
 def delete_history(history_id: int, request: Request, user: User = Depends(operational_user), db: Session = Depends(get_db)):
