@@ -577,3 +577,7 @@ body:has(#app-content:not(.hidden)) > .developer-credit{display:flex!important;a
 @media(max-width:700px){body:has(#app-content:not(.hidden)) main{grid-template-columns:72px minmax(0,1fr)}body .app-sidebar .tab{font-size:0;justify-content:center;padding:8px 4px}body .sidebar-account .status,body .sidebar-account #logout span{display:none}.workspace{padding:8px}.panel[id^="exp-"] .form-grid{padding:10px;grid-template-columns:minmax(0,1fr)}#exp-calendar-grid button{padding:3px;min-height:44px!important}#exp-calendar-grid>strong{font-size:9px}}
 
 .markys-toast{position:fixed;right:20px;bottom:24px;z-index:99999;max-width:min(360px,85vw);padding:13px 20px;border-radius:10px;background:#087f75;color:#fff;box-shadow:0 5px 22px #0003;font-size:14px;animation:markys-toast-in .2s ease-out}.markys-toast.error-toast{background:#a72c36}@keyframes markys-toast-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}.lgpd-notice{font-size:11px;color:#344e60;text-align:left;line-height:1.5;margin-top:10px}.lgpd-notice summary{cursor:pointer;font-weight:600}.dashboard-card-heading .nav-svg img{width:30px;height:30px;object-fit:contain}
+
+/* Alinha as ações de adicionar folga à base do campo de quantidade. */
+#grant-form > .form-actions{margin:0;align-self:end;align-items:stretch;flex-wrap:nowrap;min-width:0}
+#grant-form > .form-actions > button{min-width:0;min-height:40px;white-space:normal}
