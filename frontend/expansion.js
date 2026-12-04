@@ -19,7 +19,19 @@ function rows(target,headers,items,values,actions){
 async function employees(){const list=await api("/api/employees");document.querySelectorAll(".exp-employee").forEach(el=>{const old=el.value;el.replaceChildren(new Option("Selecione funcionário",""));for(const e of list.filter(x=>x.active))el.add(new Option(e.name,e.id));el.value=old})}
 async function balances(){const id=q("#exp-period").elements.employee_id.value;if(!id){q("#exp-balances").replaceChildren();return}const p=await api("/api/vacations/periods?employee_id="+encodeURIComponent(id));rows("#exp-balances",["Período","Direito","Usufruído","Reservado","Saldo","Disponível"],p,x=>[x.start_year+"-"+x.end_year,x.entitlement_days,x.used,x.reserved,x.balance,x.available],x=>[["Editar",()=>{const f=q("#exp-period");setForm(f,{id:x.id,employee_id:id,start_year:x.start_year,quantity:1});f.elements.quantity.readOnly=true;q("#exp-period-save").textContent="Salvar edição"}],["Excluir",remove("exp-vac","/api/vacations/periods/"+x.id,balances)]])}
 const remove=(panel,path,reload)=>run(panel,async()=>{if(!confirm("Confirma o cancelamento deste registro?"))return;await api(path,{method:"DELETE"});await reload();status(panel,"Registro cancelado.")});
-async function vacations(){const list=await api("/api/vacations");rows("#exp-vac-list",["Funcionário","Prevista","Dias","Usufruto","Final"],list,x=>[x.employee,x.planned_start,x.requested_days,x.actual_start,x.end_date],x=>[["Editar",()=>setForm(q("#exp-vac-form"),x)],["Cancelar",remove("exp-vac","/api/vacations/"+x.id,async()=>{await vacations();await balances();await refresh()})]])}
+async function vacations(){const list=await api("/api/vacations");renderVacationPage(list)}
+function renderVacationPage(list){
+ const host=q("#exp-vac-list"),nav=q("#exp-vac-pagination");
+ const unit=q("#owner-unit-select")?.value||"";
+ if(host.dataset.unit!==unit){host.dataset.unit=unit;host.dataset.page="1"}
+ const size=5,total=list.length,pages=Math.max(1,Math.ceil(total/size)),page=Math.max(1,Math.min(pages,Number(host.dataset.page)||1)),start=(page-1)*size;
+ host.dataset.page=String(page);
+ rows("#exp-vac-list",["Funcionário","Prevista","Dias","Usufruto","Final"],list.slice(start,start+size),x=>[x.employee,x.planned_start,x.requested_days,x.actual_start,x.end_date],x=>[["Editar",()=>setForm(q("#exp-vac-form"),x)],["Cancelar",remove("exp-vac","/api/vacations/"+x.id,async()=>{await vacations();await balances();await refresh()})]]);
+ nav.replaceChildren();if(!total)return;
+ const button=(label,target,disabled)=>{const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent=label;b.disabled=disabled;b.onclick=()=>{if((q("#owner-unit-select")?.value||"")!==unit)return;host.dataset.page=String(target);renderVacationPage(list)};return b};
+ const info=document.createElement("span");info.setAttribute("aria-live","polite");info.textContent="Exibindo "+(start+1)+"–"+Math.min(start+size,total)+" de "+total+" | Página "+page+" de "+pages;
+ nav.append(button("Anterior",page-1,page===1),info,button("Próxima",page+1,page===pages));
+}
 async function licenses(){const list=await api("/api/licenses");rows("#exp-lic-list",["Funcionário","Documento","Início","Tipo","Dias","Retorno"],list,x=>[x.employee,x.certificate_date,x.start_date,x.kind,x.days,x.expected_return],x=>[["Editar",()=>{const known=["MÉDICA","PRÊMIO","NOJO","GALA"].includes(x.kind);setForm(q("#exp-lic-form"),{...x,kind:known?x.kind:"OUTRA",other_kind:known?"":x.kind});returnPreview()}],["Cancelar",remove("exp-lic","/api/licenses/"+x.id,async()=>{await licenses();await refresh()})]])}
 function bindForm(id,panel,fn){q(id).addEventListener("submit",run(panel,async e=>{e.preventDefault();await fn(e.currentTarget)}))}
 bindForm("#exp-period","exp-vac",async f=>{const v=data(f);await send("/api/vacations/periods"+(v.id?"/"+v.id:""),v.id?"PUT":"POST",{employee_id:+v.employee_id,start_year:+v.start_year,quantity:+v.quantity});f.reset();await balances();status("exp-vac","Período salvo.")});
