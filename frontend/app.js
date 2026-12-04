@@ -105,7 +105,7 @@ async function refresh() {
   const employeeHistory=selectedEmployee?history.filter(h=>h.employee_id===selectedEmployee):[];
   if($("#employee-requests-table"))table("#employee-requests-table",["Data da solicitação","Descrição","Data do evento","Data do usufruto","Adicionado por"],employeeHistory.map(h=>[h.requested_at,h.leave_type,h.event_date||"—",h.leave_date,h.created_by]));
   if($("#employee-expired-table"))table("#employee-expired-table",["Descrição","Data do evento","Data de validade","Quantidade"],employeeGrants.filter(g=>g.expired).map(g=>[g.description||g.leave_type,g.event_date,g.valid_until,g.available_amount]));
-  if($("#available-table"))table("#available-table",["Nome","Categoria","Quantidade de folgas"],balances.map(b=>[b.employee,b.leave_type,Number(b.balance).toLocaleString("pt-BR")]));
+  if($("#available-table")) renderAvailablePage(balances);
   const now=new Date();const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
   const dashboardHistory=await api("/api/history");
   const todays=dashboardHistory.filter(h=>h.leave_date===today);
@@ -295,3 +295,20 @@ const iconPaths={home:'<path d="M3 10 12 3l9 7v10H3z"/><path d="M9 20v-7h6v7"/>'
 const originalIcons={home:"INICIO.png",users:"FUNCIONARIOS.png",leaves:"FOLGAS.png",vacations:"FÉRIAS.png",licenses:"LICENÇAS.png",reports:"RELATÓRIOS.png",calendar:"CALENDÁRIO.png",lock:"ACESSOS.png",gift:"ANIVERSARIANTES.png",check:"CERTO.png"};
 document.querySelectorAll("[data-icon]").forEach(el=>{const file=originalIcons[el.dataset.icon];if(file){const img=document.createElement("img");img.src="/static/"+encodeURIComponent(file);img.alt="";el.replaceChildren(img);}});
 $("#sidebar-toggle")?.addEventListener("click",()=>{const collapsed=document.body.classList.toggle("sidebar-collapsed");$("#sidebar-toggle").setAttribute("aria-expanded",String(!collapsed));$("#sidebar-toggle").setAttribute("aria-label",collapsed?"Expandir menu":"Recolher menu");});
+
+// Paginação local dos saldos, sem novas consultas ao servidor.
+function renderAvailablePage(balances){
+  const host=$("#available-table");if(!host)return;
+  const unit=$("#owner-unit-select")?.value||"";
+  if(host.dataset.unit!==unit){host.dataset.unit=unit;host.dataset.page="1";}
+  const size=10,total=balances.length,pages=Math.max(1,Math.ceil(total/size));
+  let page=Math.max(1,Math.min(pages,Number(host.dataset.page)||1));
+  host.dataset.page=String(page);
+  const start=(page-1)*size;
+  table("#available-table",["Nome","Categoria","Quantidade de folgas"],balances.slice(start,start+size).map(b=>[b.employee,b.leave_type,Number(b.balance).toLocaleString("pt-BR")]));
+  const nav=$("#available-pagination");if(!nav)return;
+  nav.replaceChildren();nav.hidden=total===0;
+  const make=(label,target,disabled)=>{const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent=label;b.disabled=disabled;b.onclick=()=>{host.dataset.page=String(target);renderAvailablePage(balances)};return b};
+  const info=document.createElement("span");info.setAttribute("aria-live","polite");info.textContent=total?("Exibindo "+(start+1)+"–"+Math.min(start+size,total)+" de "+total+" | Página "+page+" de "+pages):"Nenhum registro";
+  nav.append(make("Anterior",page-1,page===1),info,make("Próxima",page+1,page===pages));
+}
