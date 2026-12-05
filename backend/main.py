@@ -1,6 +1,6 @@
 from dotenv import load_dotenv
 load_dotenv()
-import csv, hashlib, hmac, io, os, secrets, re
+import csv, hashlib, hmac, io, os, secrets, re, base64, struct, time
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -52,6 +52,7 @@ with engine.begin() as conn:
         last_seen BIGINT NOT NULL
     )"""))
     conn.execute(text("CREATE INDEX IF NOT EXISTS ix_security_sessions_user ON security_sessions(user_id)"))
+    conn.execute(text("CREATE TABLE IF NOT EXISTS admin_totp_state (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, last_counter BIGINT NOT NULL DEFAULT -1)"))
 app = FastAPI(title="MARKYS — Controle de Folgas", version="0.4.0",
               description="Aplicação independente baseada nas regras identificadas no projeto de exemplo.")
 app.add_middleware(SessionMiddleware, secret_key=APP_SECRET_KEY,
@@ -236,6 +237,7 @@ def operational_user(user: User = Depends(current_user)) -> User:
     return user
 
 class LoginIn(BaseModel):
+    otp: str = Field(default="", max_length=6)
     username: str = Field(min_length=1, max_length=80)
     password: str = Field(min_length=1, max_length=256)
 class RegistrationIn(BaseModel):
@@ -433,6 +435,30 @@ def change_password(payload: ChangePasswordIn, request: Request, user: User = De
     db.commit()
     return {"ok": True}
 
+def verify_admin_totp(db, user, code):
+    secret = os.getenv("ADMIN_TOTP_SECRET", "").strip().upper()
+    if not secret:
+        return True
+    if not re.fullmatch(r"[0-9]{6}", code):
+        return False
+    try:
+        key = base64.b32decode(secret + "=" * (-len(secret) % 8))
+    except Exception:
+        return False
+    if len(key) < 20:
+        return False
+    counter = int(time.time()) // 30
+    for step in (counter, counter-1, counter+1):
+        digest = hmac.new(key, struct.pack(">Q", step), hashlib.sha1).digest()
+        offset = digest[-1] & 15
+        value = (struct.unpack(">I", digest[offset:offset+4])[0] & 0x7fffffff) % 1000000
+        if hmac.compare_digest(code, f"{value:06d}"):
+            return db.execute(text("""INSERT INTO admin_totp_state(user_id,last_counter) VALUES(:uid,:step)
+                ON CONFLICT(user_id) DO UPDATE SET last_counter=EXCLUDED.last_counter
+                WHERE admin_totp_state.last_counter < EXCLUDED.last_counter RETURNING user_id"""),
+                {"uid":user.id,"step":step}).scalar_one_or_none() is not None
+    return False
+
 @app.post("/api/auth/login")
 def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
     remote = request.client.host if request.client else "unknown"
@@ -458,6 +484,11 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
         db.add(LoginAttempt(remote_key=remote_key))
         db.commit()
         raise HTTPException(401, "Usuário ou senha inválidos.")
+    if user.role == "admin" and not verify_admin_totp(db, user, payload.otp):
+        db.add(LoginAttempt(remote_key=remote_key))
+        audit(db, request, "LOGIN_FAILED", "authentication", None, "Segundo fator inválido")
+        db.commit()
+        raise HTTPException(401, "Código de autenticação inválido ou ausente.")
     db.query(LoginAttempt).filter(LoginAttempt.remote_key == remote_key).delete(synchronize_session=False)
     request.session.clear()
     request.session["username"] = user.username
