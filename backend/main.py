@@ -1112,3 +1112,6 @@ for module in (vacations, licenses, expansion_calendar):
     app.include_router(module.build_router(current_user, operational_user, employee_scope, audit))
 for module in (expansion_reports, report_exports, expansion_dashboard):
     app.include_router(module.build_router(current_user, employee_scope))
+
+from . import documents
+app.include_router(documents.build_router(current_user, admin_user, audit))
