@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from openpyxl import Workbook, load_workbook
 from zipfile import ZipFile
 from pydantic import ValidationError
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func, text
@@ -46,7 +46,26 @@ with engine.connect() as conn:
 app = FastAPI(title="MARKYS — Controle de Folgas", version="0.4.0",
               description="Aplicação independente baseada nas regras identificadas no projeto de exemplo.")
 app.add_middleware(SessionMiddleware, secret_key=APP_SECRET_KEY,
-                   same_site="lax", https_only=os.getenv("COOKIE_HTTPS_ONLY", "false").lower() == "true")
+                   max_age=28800, same_site="lax", https_only=os.getenv("COOKIE_HTTPS_ONLY", "false").lower() == "true")
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = None
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        origin = request.headers.get("origin")
+        if request.headers.get("sec-fetch-site") == "cross-site" or (origin and origin != str(request.base_url).rstrip("/")):
+            response = JSONResponse({"detail": "Origem da solicitação não autorizada."}, status_code=403)
+    if response is None:
+        response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if APP_ENV == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
 ROOT = Path(__file__).resolve().parent.parent
 app.mount("/static", StaticFiles(directory=ROOT / "frontend"), name="static")
 
@@ -157,8 +176,19 @@ def seed_admin():
         db.close()
         db_generator.close()
 
-def current_user(request: Request, db: Session = Depends(get_db)) -> User:
+def session_username(request: Request):
     username = request.session.get("username")
+    now = int(datetime.now().timestamp())
+    started = request.session.get("started_at", 0)
+    last = request.session.get("last_seen", 0)
+    if not username or now - started >= 28800 or now - last >= 1800:
+        request.session.clear()
+        return None
+    request.session["last_seen"] = now
+    return username
+
+def current_user(request: Request, db: Session = Depends(get_db)) -> User:
+    username = session_username(request)
     if not username: raise HTTPException(401, "Entre no sistema para continuar.")
     user = db.scalar(select(User).where(User.username == username, User.active.is_(True)))
     if not user:
@@ -282,7 +312,7 @@ def health():
 @app.get("/api/unit")
 def get_unit(request: Request, db: Session = Depends(get_db)):
     if APP_ENV == "production":
-        username = request.session.get("username")
+        username = session_username(request)
         user = db.scalar(select(User).where(User.username == username, User.active.is_(True))) if username else None
         if not user:
             return {"configured": True, "name": "MARKYS"}
@@ -328,7 +358,7 @@ def save_unit(payload: UnitSetupIn):
 
 @app.get("/api/auth/status")
 def auth_status(request: Request, db: Session = Depends(get_db)):
-    username = request.session.get("username")
+    username = session_username(request)
     user = db.scalar(select(User).where(User.username == username, User.active.is_(True))) if username else None
     return {"authenticated": bool(user), "username": user.username if user else None,
             "role": user.role if user else None, "setup_required": db.scalar(select(func.count()).select_from(User)) == 0}
@@ -399,6 +429,7 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
     db.query(LoginAttempt).filter(LoginAttempt.remote_key == remote_key).delete(synchronize_session=False)
     request.session.clear()
     request.session["username"] = user.username
+    request.session["started_at"] = request.session["last_seen"] = int(datetime.now().timestamp())
     if user.role == "admin":
         from sqlalchemy import text
         default_unit=db.execute(text("SELECT a.id FROM multiunit_migration m JOIN access_units a ON a.id=m.initial_unit_id WHERE m.id=1 AND a.active=TRUE")).scalar_one_or_none()
