@@ -491,7 +491,7 @@ def logout(request: Request, db: Session = Depends(get_db)):
 @app.get("/api/admin/security/events")
 def security_events(user: User = Depends(admin_user), db: Session = Depends(get_db)):
     rows = db.scalars(select(AuditLog).where(AuditLog.action.in_(["LOGIN","LOGIN_FAILED","LOGIN_BLOCKED","REVOKE_SESSION","CHANGE_PASSWORD"])).order_by(AuditLog.id.desc()).limit(100)).all()
-    return [{"id":r.id,"username":r.username,"action":r.action,"detail":r.detail} for r in rows]
+    return [{"id":r.id,"username":r.username,"action":r.action,"detail":r.detail,"created_at":r.created_at.isoformat()+"Z"} for r in rows]
 
 @app.get("/api/admin/security/sessions")
 def list_security_sessions(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
