@@ -176,6 +176,17 @@ def seed_admin():
         db.close()
         db_generator.close()
 
+def session_proof(user):
+    return hmac.new(APP_SECRET_KEY.encode(), (str(user.id)+":"+user.password_hash).encode(), hashlib.sha256).hexdigest()
+
+def authenticated_account(request, db):
+    username = session_username(request)
+    user = db.scalar(select(User).where(User.username == username, User.active.is_(True))) if username else None
+    if not user or not hmac.compare_digest(request.session.get("account_proof", ""), session_proof(user)):
+        request.session.clear()
+        return None
+    return user
+
 def session_username(request: Request):
     username = request.session.get("username")
     now = int(datetime.now().timestamp())
@@ -188,9 +199,7 @@ def session_username(request: Request):
     return username
 
 def current_user(request: Request, db: Session = Depends(get_db)) -> User:
-    username = session_username(request)
-    if not username: raise HTTPException(401, "Entre no sistema para continuar.")
-    user = db.scalar(select(User).where(User.username == username, User.active.is_(True)))
+    user = authenticated_account(request, db)
     if not user:
         request.session.clear()
         raise HTTPException(401, "Sessão inválida. Entre novamente.")
@@ -312,8 +321,7 @@ def health():
 @app.get("/api/unit")
 def get_unit(request: Request, db: Session = Depends(get_db)):
     if APP_ENV == "production":
-        username = session_username(request)
-        user = db.scalar(select(User).where(User.username == username, User.active.is_(True))) if username else None
+        user = authenticated_account(request, db)
         if not user:
             return {"configured": True, "name": "MARKYS"}
         from .multiunit_scope import resolve_unit
@@ -358,8 +366,7 @@ def save_unit(payload: UnitSetupIn):
 
 @app.get("/api/auth/status")
 def auth_status(request: Request, db: Session = Depends(get_db)):
-    username = session_username(request)
-    user = db.scalar(select(User).where(User.username == username, User.active.is_(True))) if username else None
+    user = authenticated_account(request, db)
     return {"authenticated": bool(user), "username": user.username if user else None,
             "role": user.role if user else None, "setup_required": db.scalar(select(func.count()).select_from(User)) == 0}
 
@@ -399,6 +406,7 @@ def change_password(payload: ChangePasswordIn, request: Request, user: User = De
     if payload.new_password != payload.confirm_password:
         raise HTTPException(422, "A confirmação da nova senha não confere.")
     user.password_hash = hash_password(payload.new_password)
+    request.session["account_proof"] = session_proof(user)
     audit(db, request, "CHANGE_PASSWORD", "user", user.id, "administrador alterou a própria senha")
     db.commit()
     return {"ok": True}
@@ -429,6 +437,7 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
     db.query(LoginAttempt).filter(LoginAttempt.remote_key == remote_key).delete(synchronize_session=False)
     request.session.clear()
     request.session["username"] = user.username
+    request.session["account_proof"] = session_proof(user)
     request.session["started_at"] = request.session["last_seen"] = int(datetime.now().timestamp())
     if user.role == "admin":
         from sqlalchemy import text
