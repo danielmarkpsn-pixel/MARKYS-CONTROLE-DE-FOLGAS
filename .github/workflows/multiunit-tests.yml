@@ -233,3 +233,26 @@ jobs:
                   assert client.get("/api/employees").status_code == 401
                   assert not client.get("/api/auth/status").json()["authenticated"]
           PY
+      - name: Administrative session revocation
+        run: |
+          python - <<'PY'
+          import os
+          from fastapi.testclient import TestClient
+          from backend.main import app
+          credentials = {"username":os.environ["ADMIN_USERNAME"],"password":os.environ["ADMIN_PASSWORD"]}
+          with TestClient(app, base_url="https://testserver") as admin, TestClient(app, base_url="https://testserver") as other:
+              assert admin.post("/api/auth/login",json=credentials).status_code == 200
+              assert other.post("/api/auth/login",json=credentials).status_code == 200
+              sessions = admin.get("/api/admin/security/sessions")
+              assert sessions.status_code == 200
+              current = next(s for s in sessions.json() if s["current"])
+              assert admin.delete("/api/admin/security/sessions/"+current["id"]).status_code == 422
+              for s in sessions.json():
+                  if not s["current"]:
+                      assert admin.delete("/api/admin/security/sessions/"+s["id"]).status_code == 200
+              assert other.get("/api/employees").status_code == 401
+              assert admin.get("/api/employees").status_code == 200
+              assert admin.get("/api/admin/security/events").status_code == 200
+              assert admin.post("/api/auth/logout").status_code == 200
+              assert admin.get("/api/employees").status_code == 401
+          PY
