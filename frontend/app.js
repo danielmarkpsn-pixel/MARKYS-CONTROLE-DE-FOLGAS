@@ -56,6 +56,7 @@ async function boot() {
   unitPanel?.classList.add("hidden");
   const state=await api("/api/auth/status");
   window.__username=state.username; window.__role=state.role;
+  if(!state.authenticated || state.role!=="admin"){for(const id of ["security-sessions","security-events"]){const el=document.getElementById(id);if(el)el.replaceChildren();}}
   $("#login-panel").classList.toggle("hidden",state.authenticated);
   $("#app-content").classList.toggle("hidden",!state.authenticated);
   $("#logout").classList.toggle("hidden",!state.authenticated);
@@ -352,6 +353,7 @@ function renderGeneralHistory(history){
 async function refreshSecurity(){
  try{
   const [sessions,events]=await Promise.all([api("/api/admin/security/sessions"),api("/api/admin/security/events")]);
+  if(window.__role!=="admin")return;
   const stamp=n=>new Date(n*1000).toLocaleString("pt-BR",{timeZone:"America/Manaus"});
   table("#security-sessions",["Usuário","Login","Última atividade","Ação"],sessions.map(s=>[s.username,stamp(s.started_at),stamp(s.last_seen),s.current?"Sessão atual":"Encerrar"]));
   $("#security-sessions").querySelectorAll("tbody tr").forEach((tr,i)=>{
