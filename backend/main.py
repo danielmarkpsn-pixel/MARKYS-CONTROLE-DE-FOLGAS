@@ -441,6 +441,7 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
     failures = db.scalar(select(func.count()).select_from(LoginAttempt).where(
         LoginAttempt.remote_key == remote_key, LoginAttempt.attempted_at >= cutoff)) or 0
     if failures >= 8:
+        audit(db, request, "LOGIN_BLOCKED", "authentication", None, "Limite temporário de tentativas")
         db.commit()
         raise HTTPException(429, "Muitas tentativas. Aguarde 15 minutos antes de tentar novamente.")
     login_name = payload.username.strip()
@@ -452,6 +453,7 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
         login_name = "".join(ch for ch in login_name if ch.isdigit()) if any(ch.isdigit() for ch in login_name) else login_name
     user = db.scalar(select(User).where(User.username == login_name, User.active.is_(True)))
     if not user or not verify_password(payload.password, user.password_hash):
+        audit(db, request, "LOGIN_FAILED", "authentication", None, "Credenciais inválidas")
         db.add(LoginAttempt(remote_key=remote_key))
         db.commit()
         raise HTTPException(401, "Usuário ou senha inválidos.")
@@ -461,7 +463,6 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
     request.session["account_proof"] = session_proof(user)
     request.session["started_at"] = request.session["last_seen"] = int(datetime.now().timestamp())
     if user.role == "admin":
-        from sqlalchemy import text
         default_unit=db.execute(text("SELECT a.id FROM multiunit_migration m JOIN access_units a ON a.id=m.initial_unit_id WHERE m.id=1 AND a.active=TRUE")).scalar_one_or_none()
         if default_unit is not None: request.session["selected_unit_id"]=default_unit
     else:
@@ -486,6 +487,11 @@ def logout(request: Request, db: Session = Depends(get_db)):
     db.commit()
     request.session.clear()
     return {"ok": True}
+
+@app.get("/api/admin/security/events")
+def security_events(user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    rows = db.scalars(select(AuditLog).where(AuditLog.action.in_(["LOGIN","LOGIN_FAILED","LOGIN_BLOCKED","REVOKE_SESSION","CHANGE_PASSWORD"])).order_by(AuditLog.id.desc()).limit(100)).all()
+    return [{"id":r.id,"username":r.username,"action":r.action,"detail":r.detail} for r in rows]
 
 @app.get("/api/admin/security/sessions")
 def list_security_sessions(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
