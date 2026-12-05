@@ -19,6 +19,12 @@ class DocumentIn(BaseModel):
     filename: str = Field(min_length=1,max_length=240)
     content: str = Field(max_length=13981016)
 
+class GroupIn(BaseModel):
+    name: str = Field(min_length=1,max_length=80)
+
+class TitleIn(BaseModel):
+    title: str = Field(min_length=1,max_length=160)
+
 def build_router(current_user, admin_user, audit):
     with engine.begin() as conn:
         conn.execute(text("""CREATE TABLE IF NOT EXISTS institutional_documents (
@@ -26,7 +32,38 @@ def build_router(current_user, admin_user, audit):
             category VARCHAR(80) NOT NULL, filename VARCHAR(240) NOT NULL,
             mime VARCHAR(120) NOT NULL, content BYTEA NOT NULL,
             created_at TIMESTAMPTZ NOT NULL DEFAULT now())"""))
+        conn.execute(text("CREATE TABLE IF NOT EXISTS institutional_document_groups (name VARCHAR(80) PRIMARY KEY)"))
+        conn.execute(text("INSERT INTO institutional_document_groups(name) SELECT DISTINCT category FROM institutional_documents ON CONFLICT DO NOTHING"))
     router = APIRouter(prefix="/api/documents")
+
+    @router.get("/groups")
+    def groups(user=Depends(current_user),db=Depends(get_db)):
+        return list(db.execute(text("SELECT name FROM institutional_document_groups ORDER BY name")).scalars())
+
+    @router.post("/groups")
+    def create_group(payload: GroupIn,request: Request,user=Depends(admin_user),db=Depends(get_db)):
+        name=payload.name.strip().upper()
+        if not name:
+            raise HTTPException(422,"Informe a classificação.")
+        result=db.execute(text("INSERT INTO institutional_document_groups(name) VALUES(:name) ON CONFLICT DO NOTHING RETURNING name"),{"name":name}).scalar_one_or_none()
+        if result is None:
+            raise HTTPException(409,"Classificação já cadastrada.")
+        audit(db,request,"CREATE","document_group",None,name)
+        db.commit()
+        return {"name":name}
+
+    @router.patch("/{item_id}")
+    def rename(item_id:int,payload:TitleIn,request:Request,user=Depends(admin_user),db=Depends(get_db)):
+        title=payload.title.strip()
+        if not title:
+            raise HTTPException(422,"Informe a descrição.")
+        result=db.execute(text("UPDATE institutional_documents SET title=:title WHERE id=:id RETURNING id"),{"title":title,"id":item_id}).scalar_one_or_none()
+        if result is None:
+            raise HTTPException(404,"Documento não encontrado.")
+        audit(db,request,"UPDATE","document",item_id,title)
+        db.commit()
+        return {"ok":True}
+
 
     @router.get("")
     def listing(user=Depends(current_user),db=Depends(get_db)):
@@ -58,7 +95,10 @@ def build_router(current_user, admin_user, audit):
                 pass
         if not valid:
             raise HTTPException(422,"Conteúdo incompatível com o formato.")
-        item=db.execute(text("INSERT INTO institutional_documents(title,category,filename,mime,content) VALUES(:title,:category,:filename,:mime,:content) RETURNING id"),dict(title=payload.title.strip(),category=payload.category.strip() or "Outros",filename=name,mime=TYPES[ext],content=data)).scalar_one()
+        category=payload.category.strip()
+        if not db.execute(text("SELECT name FROM institutional_document_groups WHERE name=:name"),{"name":category}).scalar_one_or_none():
+            raise HTTPException(422,"Selecione uma classificação cadastrada.")
+        item=db.execute(text("INSERT INTO institutional_documents(title,category,filename,mime,content) VALUES(:title,:category,:filename,:mime,:content) RETURNING id"),dict(title=payload.title.strip(),category=category,filename=name,mime=TYPES[ext],content=data)).scalar_one()
         audit(db,request,"CREATE","document",item,payload.title.strip())
         db.commit()
         return {"id":item}
