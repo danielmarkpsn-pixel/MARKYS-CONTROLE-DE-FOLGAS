@@ -256,3 +256,24 @@ jobs:
               assert admin.post("/api/auth/logout").status_code == 200
               assert admin.get("/api/employees").status_code == 401
           PY
+      - name: Administrator TOTP validation
+        run: |
+          python - <<'PY'
+          import os, base64, hashlib, hmac, struct, time
+          from fastapi.testclient import TestClient
+          from backend.main import app
+          key = bytes(range(20))
+          os.environ["ADMIN_TOTP_SECRET"] = base64.b32encode(key).decode()
+          credentials = {"username":os.environ["ADMIN_USERNAME"],"password":os.environ["ADMIN_PASSWORD"]}
+          counter = int(time.time()) // 30
+          digest = hmac.new(key, struct.pack(">Q",counter),hashlib.sha1).digest()
+          offset = digest[-1] & 15
+          code = f"{(struct.unpack('>I',digest[offset:offset+4])[0]&0x7fffffff)%1000000:06d}"
+          with TestClient(app,base_url="https://testserver") as client:
+              assert client.post("/api/auth/login",json=credentials).status_code == 401
+              assert client.post("/api/auth/login",json={**credentials,"otp":"abcdef"}).status_code == 401
+              assert client.post("/api/auth/login",json={**credentials,"otp":code}).status_code == 200
+              assert client.post("/api/auth/logout").status_code == 200
+              assert client.post("/api/auth/login",json={**credentials,"otp":code}).status_code == 401
+              assert client.get("/api/employees").status_code == 401
+          PY
