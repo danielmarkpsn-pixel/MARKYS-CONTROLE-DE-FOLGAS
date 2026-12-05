@@ -362,7 +362,7 @@ async function refreshSecurity(){
    td.appendChild(b);
   });
   const labels={LOGIN:"Login realizado",LOGIN_FAILED:"Tentativa inválida",LOGIN_BLOCKED:"Login bloqueado",REVOKE_SESSION:"Sessão encerrada",CHANGE_PASSWORD:"Senha alterada"};
-  table("#security-events",["Usuário","Evento","Detalhes"],events.map(e=>[e.username,labels[e.action]||e.action,e.detail||"—"]));
+  table("#security-events",["Data e hora","Usuário","Evento","Detalhes"],events.map(e=>[e.created_at?new Date(e.created_at).toLocaleString("pt-BR",{timeZone:"America/Manaus"}):"—",e.username,labels[e.action]||e.action,e.detail||"—"]));
  }catch(e){notify(e.message,true)}
 }
 $("#security-refresh")?.addEventListener("click",refreshSecurity);
