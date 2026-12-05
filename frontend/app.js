@@ -94,8 +94,7 @@ async function refresh() {
   table("#grant-list",["Funcionário","Tipo","Evento","Validade","Total","Disponível","Adicionado por","Status","Ações"],grants.map(g=>[g.employee,g.leave_type,g.event_date,g.valid_until,Number(g.total_amount),Number(g.available_amount),g.created_by||"—",g.expired?"Expirada":"Válida",canOperate()?"Gerenciar":"—"]));
   $("#grant-list")?.querySelectorAll("tbody tr").forEach((tr,i)=>{const grant=grants[i];if(!grant)return;const td=tr.lastElementChild;td.textContent="";if(canOperate()){const edit=document.createElement("button");edit.className="secondary";edit.textContent="Editar";edit.addEventListener("click",()=>loadGrant(grant.id));const del=document.createElement("button");del.className="secondary";del.textContent="Excluir";del.style.marginLeft="6px";del.addEventListener("click",async()=>{if(!confirm("Excluir este folga? Folgas com histórico não podem ser excluídos."))return;try{await api("/api/grants/"+grant.id,{method:"DELETE"});await refresh()}catch(e){notify(e.message,true)}});td.append(edit,del)}else td.textContent="—";});
   table("#balances",["Funcionário","Categoria","Tipo","Data do evento","Validade","Saldo"],balances.map(b=>[b.employee,b.category||"—",b.leave_type,b.event_date,b.valid_until,Number(b.balance).toLocaleString("pt-BR",{maximumFractionDigits:2})]));
-  table("#history-list",["Data de gozo","Funcionário","Categoria","Tipo","Quantidade","Turno","Registrado por","Ação"],history.map(h=>[h.leave_date,h.employee,h.category||"—",h.leave_type,h.quantity,h.shift,h.created_by,canOperate()?"Cancelar":"—"]));
-  $("#history-list")?.querySelectorAll("tbody tr").forEach((tr,i)=>{const item=history[i];if(!item)return;const td=tr.lastElementChild;td.textContent="";if(canOperate()){const b=document.createElement("button");b.className="secondary";b.textContent="Cancelar";b.addEventListener("click",async()=>{if(confirm("Cancelar este gozo e devolver a quantidade ao saldo?")){try{await api("/api/history/"+item.id,{method:"DELETE"});await refresh()}catch(e){notify(e.message,true)}}});td.appendChild(b)}else td.textContent="—";});
+  renderGeneralHistory(history);
   table("#limit-list",["Categoria","Limite diário"],limits.map(l=>[l.category,l.daily_limit==null?"Sem limite":l.daily_limit]));
   table("#expired-list",["Funcionário","Tipo de folga","Data do evento","Validade","Quantidade original","Saldo restante"],grants.filter(g=>g.expired).map(g=>[g.employee,g.leave_type,g.event_date,g.valid_until,g.total_amount,g.available_amount]));
   const selectedEmployee=Number($("#leave-employee-filter")?.value||0);
@@ -332,4 +331,20 @@ function renderRequestPage(list,employee){
  nav.style.cssText="display:flex;justify-content:center;align-items:center;gap:12px;margin:14px 0;flex-wrap:wrap";
  const btn=(label,target,disabled)=>{const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent=label;b.disabled=disabled;b.onclick=()=>{if(host.dataset.key!==key)return;host.dataset.page=target;renderRequestPage(list,employee)};return b};
  const info=document.createElement("span");info.textContent="Página "+page+" de "+pages+" | "+list.length+" registros";nav.append(btn("Anterior",page-1,page===1),info,btn("Próxima",page+1,page===pages));
+}
+
+function renderGeneralHistory(history){
+ const host=$("#history-list"),nav=$("#history-pagination");
+ const employee=$("#leave-employee-filter").value;
+ const key=($("#owner-unit-select")?.value||"")+":"+employee+":"+new URLSearchParams(new FormData($("#history-filter"))).toString();
+ if(host.dataset.key!==key){host.dataset.key=key;host.dataset.page="1"}
+ const list=employee?history.filter(h=>String(h.employee_id)===employee):history;
+ const pages=Math.max(1,Math.ceil(list.length/10)),page=Math.min(pages,Math.max(1,Number(host.dataset.page)||1));host.dataset.page=page;
+ const visible=list.slice((page-1)*10,page*10);
+  table("#history-list",["Data de gozo","Funcionário","Categoria","Tipo","Quantidade","Turno","Registrado por","Ação"],visible.map(h=>[h.leave_date,h.employee,h.category||"—",h.leave_type,h.quantity,h.shift,h.created_by,canOperate()?"Cancelar":"—"]));
+  $("#history-list")?.querySelectorAll("tbody tr").forEach((tr,i)=>{const item=visible[i];if(!item)return;const td=tr.lastElementChild;td.textContent="";if(canOperate()){const b=document.createElement("button");b.className="secondary";b.textContent="Cancelar";b.addEventListener("click",async()=>{if(confirm("Cancelar este gozo e devolver a quantidade ao saldo?")){try{await api("/api/history/"+item.id,{method:"DELETE"});await refresh()}catch(e){notify(e.message,true)}}});td.appendChild(b)}else td.textContent="—";});
+
+ nav.replaceChildren();if(!list.length)return;
+ const button=(label,target,disabled)=>{const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent=label;b.disabled=disabled;b.onclick=()=>{if(host.dataset.key!==key)return;host.dataset.page=target;renderGeneralHistory(history)};return b};
+ const info=document.createElement("span");info.textContent="Página "+page+" de "+pages+" | "+list.length+" registros";nav.append(button("Anterior",page-1,page===1),info,button("Próxima",page+1,page===pages));
 }
