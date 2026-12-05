@@ -348,3 +348,21 @@ function renderGeneralHistory(history){
  const button=(label,target,disabled)=>{const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent=label;b.disabled=disabled;b.onclick=()=>{if(host.dataset.key!==key)return;host.dataset.page=target;renderGeneralHistory(history)};return b};
  const info=document.createElement("span");info.textContent="Página "+page+" de "+pages+" | "+list.length+" registros";nav.append(button("Anterior",page-1,page===1),info,button("Próxima",page+1,page===pages));
 }
+
+async function refreshSecurity(){
+ try{
+  const [sessions,events]=await Promise.all([api("/api/admin/security/sessions"),api("/api/admin/security/events")]);
+  const stamp=n=>new Date(n*1000).toLocaleString("pt-BR",{timeZone:"America/Manaus"});
+  table("#security-sessions",["Usuário","Login","Última atividade","Ação"],sessions.map(s=>[s.username,stamp(s.started_at),stamp(s.last_seen),s.current?"Sessão atual":"Encerrar"]));
+  $("#security-sessions").querySelectorAll("tbody tr").forEach((tr,i)=>{
+   const s=sessions[i];if(!s||s.current)return;
+   const td=tr.lastElementChild;td.textContent="";
+   const b=document.createElement("button");b.type="button";b.className="secondary";b.textContent="Encerrar";
+   b.onclick=async()=>{if(!confirm("Encerrar esta sessão?"))return;try{await api("/api/admin/security/sessions/"+encodeURIComponent(s.id),{method:"DELETE"});await refreshSecurity();notify("Sessão encerrada.")}catch(e){notify(e.message,true)}};
+   td.appendChild(b);
+  });
+  const labels={LOGIN:"Login realizado",LOGIN_FAILED:"Tentativa inválida",LOGIN_BLOCKED:"Login bloqueado",REVOKE_SESSION:"Sessão encerrada",CHANGE_PASSWORD:"Senha alterada"};
+  table("#security-events",["Usuário","Evento","Detalhes"],events.map(e=>[e.username,labels[e.action]||e.action,e.detail||"—"]));
+ }catch(e){notify(e.message,true)}
+}
+$("#security-refresh")?.addEventListener("click",refreshSecurity);
