@@ -43,6 +43,15 @@ with engine.connect() as conn:
         raise RuntimeError("Migração multiunidades não inicializada.")
     if conn.execute(text("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='employees' AND column_name='access_unit_id' AND is_nullable='NO'")).scalar() != 1:
         raise RuntimeError("Migração multiunidades incompleta.")
+with engine.begin() as conn:
+    conn.execute(text("""CREATE TABLE IF NOT EXISTS security_sessions (
+        id VARCHAR(64) PRIMARY KEY,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        proof VARCHAR(64) NOT NULL,
+        started_at BIGINT NOT NULL,
+        last_seen BIGINT NOT NULL
+    )"""))
+    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_security_sessions_user ON security_sessions(user_id)"))
 app = FastAPI(title="MARKYS — Controle de Folgas", version="0.4.0",
               description="Aplicação independente baseada nas regras identificadas no projeto de exemplo.")
 app.add_middleware(SessionMiddleware, secret_key=APP_SECRET_KEY,
@@ -183,6 +192,16 @@ def authenticated_account(request, db):
     username = session_username(request)
     user = db.scalar(select(User).where(User.username == username, User.active.is_(True))) if username else None
     if not user or not hmac.compare_digest(request.session.get("account_proof", ""), session_proof(user)):
+        request.session.clear()
+        return None
+    sid = request.session.get("sid", "")
+    now = int(datetime.now().timestamp())
+    result = db.execute(text("""UPDATE security_sessions SET last_seen=:now
+        WHERE id=:sid AND user_id=:uid AND proof=:proof
+        AND started_at>:absolute AND last_seen>:idle RETURNING id"""),
+        {"now":now,"sid":sid,"uid":user.id,"proof":session_proof(user),"absolute":now-28800,"idle":now-1800}).scalar_one_or_none()
+    db.commit()
+    if not result:
         request.session.clear()
         return None
     return user
@@ -407,6 +426,8 @@ def change_password(payload: ChangePasswordIn, request: Request, user: User = De
         raise HTTPException(422, "A confirmação da nova senha não confere.")
     user.password_hash = hash_password(payload.new_password)
     request.session["account_proof"] = session_proof(user)
+    db.execute(text("DELETE FROM security_sessions WHERE user_id=:uid AND id<>:sid"), {"uid":user.id,"sid":request.session.get("sid","")})
+    db.execute(text("UPDATE security_sessions SET proof=:proof WHERE id=:sid AND user_id=:uid"), {"proof":session_proof(user),"sid":request.session.get("sid",""),"uid":user.id})
     audit(db, request, "CHANGE_PASSWORD", "user", user.id, "administrador alterou a própria senha")
     db.commit()
     return {"ok": True}
@@ -450,14 +471,41 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
         except HTTPException:
             request.session.clear()
             raise
+    now = int(datetime.now().timestamp())
+    sid = secrets.token_hex(32)
+    request.session["sid"] = sid
+    db.execute(text("DELETE FROM security_sessions WHERE started_at<=:absolute OR last_seen<=:idle"), {"absolute":now-28800,"idle":now-1800})
+    db.execute(text("INSERT INTO security_sessions(id,user_id,proof,started_at,last_seen) VALUES(:sid,:uid,:proof,:now,:now)"), {"sid":sid,"uid":user.id,"proof":session_proof(user),"now":now})
     audit(db, request, "LOGIN", "user", user.id)
     db.commit()
     return {"username": user.username, "role": user.role}
 
 @app.post("/api/auth/logout")
-def logout(request: Request):
+def logout(request: Request, db: Session = Depends(get_db)):
+    db.execute(text("DELETE FROM security_sessions WHERE id=:sid"), {"sid":request.session.get("sid","")})
+    db.commit()
     request.session.clear()
     return {"ok": True}
+
+@app.get("/api/admin/security/sessions")
+def list_security_sessions(request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    now = int(datetime.now().timestamp())
+    rows = db.execute(text("""SELECT s.id,s.user_id,u.username,s.started_at,s.last_seen
+        FROM security_sessions s JOIN users u ON u.id=s.user_id
+        WHERE u.active AND s.started_at>:absolute AND s.last_seen>:idle ORDER BY s.last_seen DESC"""),
+        {"absolute":now-28800,"idle":now-1800}).mappings()
+    return [{"id":r["id"],"user_id":r["user_id"],"username":r["username"],"started_at":r["started_at"],"last_seen":r["last_seen"],"current":r["id"]==request.session.get("sid")} for r in rows]
+
+@app.delete("/api/admin/security/sessions/{session_id}")
+def revoke_security_session(session_id: str, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    if session_id == request.session.get("sid"):
+        raise HTTPException(422, "Use Sair para encerrar a sessão atual.")
+    target = db.execute(text("DELETE FROM security_sessions WHERE id=:sid RETURNING user_id"), {"sid":session_id}).scalar_one_or_none()
+    if target is None:
+        raise HTTPException(404, "Sessão não encontrada.")
+    audit(db, request, "REVOKE_SESSION", "user", target)
+    db.commit()
+    return {"ok":True}
 
 @app.get("/api/users")
 def list_users(user: User = Depends(admin_user), db: Session = Depends(get_db)):
@@ -499,6 +547,8 @@ def update_user(user_id: int, payload: UserUpdateIn, request: Request,
     if payload.role is not None: item.role = payload.role
     if payload.active is not None: item.active = payload.active
     if payload.password: item.password_hash = hash_password(payload.password)
+    if payload.password or payload.active is False:
+        db.execute(text("DELETE FROM security_sessions WHERE user_id=:uid"), {"uid":item.id})
     audit(db, request, "UPDATE", "user", item.id, "perfil/estado/senha atualizados")
     db.commit()
     return {"id":item.id,"username":item.username,"role":item.role,"active":item.active}
