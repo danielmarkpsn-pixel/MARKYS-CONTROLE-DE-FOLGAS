@@ -61,7 +61,8 @@ async def security_headers(request: Request, call_next):
     response = None
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         origin = request.headers.get("origin")
-        if request.headers.get("sec-fetch-site") == "cross-site" or (origin and origin != str(request.base_url).rstrip("/")):
+        public_origin = os.getenv("APP_PUBLIC_ORIGIN", "").strip().rstrip("/") or os.getenv("RENDER_EXTERNAL_URL", "").strip().rstrip("/") or str(request.base_url).rstrip("/")
+        if request.headers.get("sec-fetch-site") == "cross-site" or (origin and origin != public_origin):
             response = JSONResponse({"detail": "Origem da solicitação não autorizada."}, status_code=403)
     if response is None:
         response = await call_next(request)
