@@ -188,7 +188,8 @@ def seed_admin():
         db_generator.close()
 
 def session_proof(user):
-    return hmac.new(APP_SECRET_KEY.encode(), (str(user.id)+":"+user.password_hash).encode(), hashlib.sha256).hexdigest()
+    factor = os.getenv("ADMIN_TOTP_SECRET", "").strip().upper() if user.role == "admin" else ""
+    return hmac.new(APP_SECRET_KEY.encode(), (str(user.id)+":"+user.password_hash+":"+user.role+":"+factor).encode(), hashlib.sha256).hexdigest()
 
 def authenticated_account(request, db):
     username = session_username(request)
