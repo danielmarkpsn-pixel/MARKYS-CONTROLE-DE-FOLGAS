@@ -90,6 +90,19 @@ jobs:
                       assert reader.post("/api/documents/groups",json={"name":"TESTE"}).status_code == 403
                       assert reader.patch(f"/api/documents/{did}",json={"title":"ALTERADO"}).status_code == 403
                       assert reader.delete(f"/api/documents/{did}").status_code == 403
+              import io, zipfile
+              for ext, member in [("docx","word/document.xml"),("xlsx","xl/workbook.xml")]:
+                  buf=io.BytesIO()
+                  with zipfile.ZipFile(buf,"w") as archive:
+                      archive.writestr("[Content_Types].xml","<Types/>")
+                      archive.writestr(member,"<test/>")
+                  raw=buf.getvalue()
+                  response=client.post("/api/documents",json={**payload,"filename":"teste."+ext,"content":base64.b64encode(raw).decode()})
+                  assert response.status_code == 200, response.text
+                  other=response.json()["id"]
+                  assert client.get(f"/api/documents/{other}/file").content == raw
+                  assert client.delete(f"/api/documents/{other}").status_code == 200
+              assert client.post("/api/documents",json={**payload,"filename":"teste.exe"}).status_code == 422
               assert client.delete(f"/api/documents/{did}").status_code == 200
               from backend.database import engine
               from sqlalchemy import text
@@ -107,7 +120,8 @@ jobs:
                       assert response.status_code == 200, response.text
                       names = [t["name"] for t in response.json()]
                       assert own in names and other not in names, names
-              from datetime import date
+              from datetime import date, datetime
+              from zoneinfo import ZoneInfo
               workers = []
               records = []
               for cpf, own in [("52998224725","EXCLUSIVO A"),("11144477735","EXCLUSIVO B")]:
@@ -118,7 +132,7 @@ jobs:
                   assert response.status_code == 201, response.text
                   employee = response.json()["id"]
                   kind = next(t["id"] for t in worker.get("/api/leave-types").json() if t["name"]==own)
-                  today = date.today().isoformat()
+                  today = datetime.now(ZoneInfo("America/Manaus")).date().isoformat()
                   response = worker.post("/api/grants",json={"employee_id":employee,"leave_type_id":kind,"event_date":today,"quantity":2})
                   assert response.status_code == 201, response.text
                   grant = response.json()["id"]
