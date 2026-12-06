@@ -38,6 +38,7 @@ jobs:
       - run: pip install -r requirements.txt
       - run: python -m compileall -q backend tests
       - run: node --check frontend/app.js
+      - run: node --check frontend/documents.js
       - run: if [ -f frontend/expansion.js ]; then node --check frontend/expansion.js; fi
       - run: python -m pytest -q tests/test_multiunit_scope.py
       - name: Prepare isolated database
@@ -70,6 +71,26 @@ jobs:
               for cpf, unit in [("52998224725", a), ("11144477735", b)]:
                   response = client.post("/api/admin/accounts", json={"cpf":cpf,"password":"test-password-123","unit_id":unit})
                   assert response.status_code == 201, response.text
+              import base64
+              pdf = b"%PDF-1.4\n%%EOF"
+              payload = {"title":"SOLICITACAO DE FOLGS","category":"ADMINISTRACAO","filename":"folgas.pdf","content":base64.b64encode(pdf).decode()}
+              assert client.post("/api/documents/groups",json={"name":"ADMINISTRACAO"}).status_code == 200
+              assert client.post("/api/documents/groups",json={"name":"ADMINISTRACAO"}).status_code == 409
+              doc = client.post("/api/documents",json=payload)
+              assert doc.status_code == 200, doc.text
+              did = doc.json()["id"]
+              assert client.patch(f"/api/documents/{did}",json={"title":"SOLICITACAO DE FOLGAS"}).status_code == 200
+              for cpf in ("52998224725","11144477735"):
+                  with TestClient(app,base_url="https://testserver") as reader:
+                      assert reader.get("/api/documents").status_code == 401
+                      assert reader.post("/api/auth/login",json={"username":cpf,"password":"test-password-123"}).status_code == 200
+                      assert reader.get("/api/documents").json()[0]["title"] == "SOLICITACAO DE FOLGAS"
+                      assert reader.get(f"/api/documents/{did}/file").content == pdf
+                      assert reader.post("/api/documents",json=payload).status_code == 403
+                      assert reader.post("/api/documents/groups",json={"name":"TESTE"}).status_code == 403
+                      assert reader.patch(f"/api/documents/{did}",json={"title":"ALTERADO"}).status_code == 403
+                      assert reader.delete(f"/api/documents/{did}").status_code == 403
+              assert client.delete(f"/api/documents/{did}").status_code == 200
               from backend.database import engine
               from sqlalchemy import text
               with engine.begin() as conn:
