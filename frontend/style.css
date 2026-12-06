@@ -609,3 +609,12 @@ body:has(#app-content:not(.hidden)) > .developer-credit{display:flex!important;a
 #dashboard .person-avatar,#dashboard .person-tag{background:transparent;border:1px solid #c3ded9}
 #dashboard .daily-metrics article{background:transparent;box-shadow:none}
 #history-pagination{display:flex;align-items:center;justify-content:center;gap:12px;margin:12px 0;flex-wrap:wrap;font-size:12px}
+
+#document-list>details{border:1px solid #a6cfc8;border-radius:8px;margin:8px 0;padding:10px 12px;color:#163b54;background:transparent}
+#document-list summary{cursor:pointer;font-weight:700;padding:7px 4px;overflow-wrap:anywhere}
+#document-list details details{margin:5px 0 5px 16px;border-left:2px solid #a6cfc8;padding-left:12px}
+#document-list .form-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid #a6cfc8}
+#document-list .form-actions>span{flex:1;min-width:120px;overflow-wrap:anywhere}
+#document-list a{color:#165c69;font-weight:600}
+#document-list p{font-size:12px;margin:6px 0}
+#document-group-form,#document-form{margin-bottom:12px}
