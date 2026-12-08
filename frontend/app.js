@@ -1,3 +1,4 @@
+function fmtData(v){const s=String(v??"");const m=s.match(/^(\d{4})-(\d{2})-(\d{2})(?:T.*)?$/);return m?m[3]+"/"+m[2]+"/"+m[1]:s;}
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(path, options={}) {
@@ -11,7 +12,7 @@ function table(target, headers, rows) {
   const container=$(target);
   if(!container) return;
   const head=headers.map(h=>"<th>"+esc(h)+"</th>").join("");
-  const formatCell=v=>{const s=String(v??"");const m=s.match(/^(\\d{4})-(\\d{2})-(\\d{2})(?:T.*)?$/);return m?m[3]+"/"+m[2]+"/"+m[1]:s};
+    const formatCell=v=>fmtData(v);
   const body=rows.map(r=>"<tr>"+r.map(v=>"<td>"+esc(formatCell(v))+"</td>").join("")+"</tr>").join("");
   container.innerHTML=rows.length ? "<table><thead><tr>"+head+"</tr></thead><tbody>"+body+"</tbody></table>" : '<div class="empty">Nenhum registro encontrado.</div>';
 }
@@ -104,7 +105,7 @@ async function refresh() {
 
   fillSelect("#bank-employee",employees.filter(e=>e.active),e=>e.name);
   fillSelect("#grant-type",types.filter(t=>t.active),t=>t.name+" — "+t.days_validity+" dias");
-  fillSelect("#use-grant",grants.filter(g=>!g.expired&&Number(g.available_amount)>0),g=>g.employee+" | "+g.leave_type+" | saldo "+g.available_amount+" | vence "+g.valid_until);
+  fillSelect("#use-grant",grants.filter(g=>!g.expired&&Number(g.available_amount)>0),g=>g.employee+" | "+g.leave_type+" | saldo "+g.available_amount+" | vence "+fmtData(g.valid_until));
   fillDatalist("#cbo-codes",lookups.cbos.map(x=>x.code));
   fillDatalist("#unit-codes",lookups.units.map(x=>x.cnes));
   fillDatalist("#team-codes",lookups.teams.map(x=>x.ine));
@@ -181,7 +182,7 @@ $("#new-grant-open").addEventListener("click",()=>{if(!$("#leave-employee-filter
 $("#grant-cancel-edit").addEventListener("click",()=>{$("#grant-form").classList.add("hidden");clearGrantForm()});
 $("#new-request-open").addEventListener("click",()=>{const sel=$("#request-grant");sel.innerHTML='<option value="">Selecione uma folga disponível</option>'+((window.__grants||[]).filter(g=>g.employee_id===Number($("#leave-employee-filter").value)&&!g.expired&&Number(g.available_amount)>0).map(g=>'<option value="'+g.id+'">'+esc(g.description||g.leave_type)+' — saldo '+g.available_amount+'</option>').join(""));$("#request-date").value=new Date().toISOString().slice(0,10);$("#request-form").classList.remove("hidden")});
 $("#request-cancel").addEventListener("click",()=>{$("#request-form").reset();$("#request-form").classList.add("hidden")});
-$("#request-grant").addEventListener("change",()=>{const g=(window.__grants||[]).find(x=>x.id===Number($("#request-grant").value));$("#request-event-date").value=g?.event_date||"";$("#request-valid-until").value=g?.valid_until||"";});
+$("#request-grant").addEventListener("change",()=>{const g=(window.__grants||[]).find(x=>x.id===Number($("#request-grant").value));$("#request-event-date").valuefmtData(g?.event_date);$("#request-valid-until").value=fmtData(g?.valid_until);});
 $("#request-form").addEventListener("submit",async ev=>{ev.preventDefault();if(window.__role!=="admin")return;const v=Object.fromEntries(new FormData(ev.currentTarget).entries());try{await api("/api/history",{method:"POST",body:JSON.stringify({grant_id:Number(v.grant_id),leave_date:v.leave_date,requested_at:v.requested_at,quantity:Number(v.quantity),shift:v.shift})});$("#request-form").reset();$("#request-form").classList.add("hidden");await refresh();alert("Solicitação registrada com sucesso.")}catch(e){alert(e.message)}});
 
 
