@@ -1,6 +1,6 @@
 ; Buildado no Windows com Inno Setup 6 (ISCC.exe).
 #define AppName "MARKYS - CONTROLE DE FOLGAS OFICIAL"
-#define AppVersion "0.5.0"
+#define AppVersion "0.6.0"
 #define AppPublisher "MARKYS"
 #define AppExeName "MARKYS.exe"
 
