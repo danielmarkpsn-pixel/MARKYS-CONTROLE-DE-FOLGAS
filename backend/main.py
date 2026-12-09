@@ -30,6 +30,7 @@ if APP_ENV == "production":
     if os.getenv("COOKIE_HTTPS_ONLY", "false").lower() != "true":
         raise RuntimeError("Em produção, COOKIE_HTTPS_ONLY=true é obrigatório.")
 
+from . import expansion_models  # creates only additive local SQLite tables
 Base.metadata.create_all(bind=engine)
 upgrade_legacy_schema(engine)
 app = FastAPI(title="MARKYS — Controle de Folgas", version="0.4.0",
@@ -124,12 +125,7 @@ def seed_admin():
             # Garante a conta administrativa padrão mesmo se já houver contas de consulta.
             db.add(User(username=username, password_hash=hash_password(password), role="admin", active=True))
             db.commit()
-        elif username.lower() == "admin" and APP_ENV != "production" and not os.getenv("ADMIN_PASSWORD"):
-            # No modo local padrão, garante ADMIN/ADMIN conforme solicitado.
-            existing.password_hash = hash_password("admin")
-            existing.role = "admin"
-            existing.active = True
-            db.commit()
+        # Existing administrator password hashes and roles are never reset at startup.
     finally:
         db.close()
         db_generator.close()
@@ -837,3 +833,64 @@ def audit_log(user: User = Depends(admin_user), db: Session = Depends(get_db)):
     return [{"id":a.id,"username":a.username,"action":a.action,"entity":a.entity,"entity_id":a.entity_id,
              "detail":a.detail,"created_at":a.created_at.isoformat()}
             for a in db.scalars(select(AuditLog).order_by(AuditLog.id.desc()).limit(500)).all()]
+
+# Offline modules: preserve the original session, credentials and local unit.json.
+from .offline_singleunit import employee_scope
+from . import vacations, licenses, expansion_reports, report_exports, expansion_calendar, expansion_dashboard, documents
+for _module in (vacations, licenses, expansion_calendar):
+    app.include_router(_module.build_router(current_user, admin_user, employee_scope, audit))
+for _module in (expansion_reports, report_exports, expansion_dashboard):
+    app.include_router(_module.build_router(current_user, employee_scope))
+app.include_router(documents.build_router(current_user, admin_user, audit))
+
+class BatchUseIn(BaseModel):
+    grant_id: int = Field(gt=0)
+    leave_dates: list[date] = Field(min_length=1, max_length=31)
+    requested_at: date | None = None
+    quantity: Decimal = Field(gt=0, le=1)
+    shift: str = Field(max_length=10)
+
+@app.post("/api/history/batch", status_code=201)
+def use_leave_batch(payload: BatchUseIn, request: Request, user: User = Depends(admin_user), db: Session = Depends(get_db)):
+    """Register multiple leave dates atomically, never partially."""
+    dates=sorted(set(payload.leave_dates))
+    if len(dates)!=len(payload.leave_dates) or len({(d.year,d.month) for d in dates})!=1:
+        raise HTTPException(422,"Selecione datas distintas do mesmo mês.")
+    if payload.quantity not in (Decimal("1"),Decimal("0.5")):
+        raise HTTPException(422,"Quantidade inválida.")
+    if (payload.quantity==1 and payload.shift!="INTEGRAL") or (payload.quantity==Decimal("0.5") and payload.shift not in ("MANHÃ","TARDE")):
+        raise HTTPException(422,"Turno incompatível com a quantidade.")
+    grant=db.scalar(select(LeaveGrant).where(LeaveGrant.id==payload.grant_id).with_for_update())
+    if grant is None: raise HTTPException(404,"Crédito de folga não encontrado.")
+    employee=db.get(Employee,grant.employee_id)
+    leave_type=db.get(LeaveType,grant.leave_type_id)
+    if employee is None or leave_type is None: raise HTTPException(409,"Vínculo de folga inválido.")
+    last_day=grant.event_date+timedelta(days=leave_type.days_validity)
+    if any(day<grant.event_date or day>last_day for day in dates):
+        raise HTTPException(422,"Data fora da validade do crédito.")
+    total=payload.quantity*len(dates)
+    if total>Decimal(str(grant.available_amount)):
+        raise HTTPException(422,"Saldo disponível insuficiente.")
+    if db.scalar(select(LeaveHistory.id).where(LeaveHistory.employee_id==employee.id,LeaveHistory.leave_date.in_(dates)).limit(1)):
+        raise HTTPException(409,"Já existe solicitação em uma das datas.")
+    limit=db.scalar(select(LeaveLimit).where(LeaveLimit.category==employee.category)) if employee.category else None
+    if limit is not None and limit.daily_limit is not None:
+        for day in dates:
+            n=db.scalar(select(func.count()).select_from(LeaveHistory).join(Employee).where(Employee.category==employee.category,LeaveHistory.leave_date==day)) or 0
+            if n>=limit.daily_limit:
+                raise HTTPException(409,f"Limite diário da categoria atingido em {day}.")
+    ids=[]
+    try:
+        for day in dates:
+            item=LeaveHistory(employee_id=employee.id,grant_id=grant.id,requested_at=payload.requested_at or date.today(),
+                              leave_date=day,amount=payload.quantity,shift=payload.shift,created_by=user.username)
+            db.add(item)
+            db.flush()
+            ids.append(item.id)
+            audit(db,request,"USE","leave_history",item.id,f"{payload.quantity} em {day}")
+        grant.available_amount=Decimal(str(grant.available_amount))-total
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409,"Solicitação duplicada. Nenhuma folga registrada.")
+    return {"ids":ids,"available_amount":float(grant.available_amount)}
