@@ -4,5 +4,8 @@
     "app.py": {
       "includeFiles": "frontend/**"
     }
-  }
+  },
+  "regions": [
+    "cle1"
+  ]
 }
