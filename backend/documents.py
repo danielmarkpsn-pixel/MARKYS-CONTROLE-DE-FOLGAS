@@ -1,3 +1,4 @@
+import os
 import base64
 import binascii
 import io
@@ -26,14 +27,15 @@ class TitleIn(BaseModel):
     title: str = Field(min_length=1,max_length=160)
 
 def build_router(current_user, admin_user, audit):
-    with engine.begin() as conn:
-        conn.execute(text("""CREATE TABLE IF NOT EXISTS institutional_documents (
-            id BIGSERIAL PRIMARY KEY, title VARCHAR(160) NOT NULL,
-            category VARCHAR(80) NOT NULL, filename VARCHAR(240) NOT NULL,
-            mime VARCHAR(120) NOT NULL, content BYTEA NOT NULL,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT now())"""))
-        conn.execute(text("CREATE TABLE IF NOT EXISTS institutional_document_groups (name VARCHAR(80) PRIMARY KEY)"))
-        conn.execute(text("INSERT INTO institutional_document_groups(name) SELECT DISTINCT category FROM institutional_documents ON CONFLICT DO NOTHING"))
+    if not os.getenv("VERCEL"):
+        with engine.begin() as conn:
+            conn.execute(text("""CREATE TABLE IF NOT EXISTS institutional_documents (
+                id BIGSERIAL PRIMARY KEY, title VARCHAR(160) NOT NULL,
+                category VARCHAR(80) NOT NULL, filename VARCHAR(240) NOT NULL,
+                mime VARCHAR(120) NOT NULL, content BYTEA NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT now())"""))
+            conn.execute(text("CREATE TABLE IF NOT EXISTS institutional_document_groups (name VARCHAR(80) PRIMARY KEY)"))
+            conn.execute(text("INSERT INTO institutional_document_groups(name) SELECT DISTINCT category FROM institutional_documents ON CONFLICT DO NOTHING"))
     router = APIRouter(prefix="/api/documents")
 
     @router.get("/groups")

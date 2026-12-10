@@ -32,8 +32,20 @@ if APP_ENV == "production":
     if os.getenv("COOKIE_HTTPS_ONLY", "false").lower() != "true":
         raise RuntimeError("Em produção, COOKIE_HTTPS_ONLY=true é obrigatório.")
 
-Base.metadata.create_all(bind=engine)
-upgrade_legacy_schema(engine)
+# Vercel uses a pre-migrated database; never run DDL on cold starts.
+if not os.getenv("VERCEL"):
+    Base.metadata.create_all(bind=engine)
+    upgrade_legacy_schema(engine)
+    with engine.begin() as conn:
+        conn.execute(text("""CREATE TABLE IF NOT EXISTS security_sessions (
+            id VARCHAR(64) PRIMARY KEY,
+            user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            proof VARCHAR(64) NOT NULL,
+            started_at BIGINT NOT NULL,
+            last_seen BIGINT NOT NULL
+        )"""))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_security_sessions_user ON security_sessions(user_id)"))
+        conn.execute(text("CREATE TABLE IF NOT EXISTS admin_totp_state (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, last_counter BIGINT NOT NULL DEFAULT -1)"))
 if engine.dialect.name != "postgresql":
     raise RuntimeError("A branch multiunidades exige PostgreSQL de homologação.")
 with engine.connect() as conn:
@@ -43,16 +55,6 @@ with engine.connect() as conn:
         raise RuntimeError("Migração multiunidades não inicializada.")
     if conn.execute(text("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='employees' AND column_name='access_unit_id' AND is_nullable='NO'")).scalar() != 1:
         raise RuntimeError("Migração multiunidades incompleta.")
-with engine.begin() as conn:
-    conn.execute(text("""CREATE TABLE IF NOT EXISTS security_sessions (
-        id VARCHAR(64) PRIMARY KEY,
-        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        proof VARCHAR(64) NOT NULL,
-        started_at BIGINT NOT NULL,
-        last_seen BIGINT NOT NULL
-    )"""))
-    conn.execute(text("CREATE INDEX IF NOT EXISTS ix_security_sessions_user ON security_sessions(user_id)"))
-    conn.execute(text("CREATE TABLE IF NOT EXISTS admin_totp_state (user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, last_counter BIGINT NOT NULL DEFAULT -1)"))
 app = FastAPI(title="MARKYS — Controle de Folgas", version="0.4.0",
               description="Aplicação independente baseada nas regras identificadas no projeto de exemplo.")
 app.add_middleware(SessionMiddleware, secret_key=APP_SECRET_KEY,
@@ -1106,7 +1108,8 @@ def choose_unit(payload: UnitSelectionIn, request: Request, user: User = Depends
 
 # Expansion tables are created only after the verified multiunit migration.
 from . import expansion_models
-Base.metadata.create_all(bind=engine)
+if not os.getenv("VERCEL"):
+    Base.metadata.create_all(bind=engine)
 from . import vacations, licenses, expansion_reports, report_exports, expansion_calendar, expansion_dashboard
 for module in (vacations, licenses, expansion_calendar):
     app.include_router(module.build_router(current_user, operational_user, employee_scope, audit))
