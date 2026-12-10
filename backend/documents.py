@@ -4,6 +4,7 @@ import uuid
 from functools import lru_cache
 import boto3
 from botocore.config import Config
+from botocore.exceptions import ClientError
 from fastapi.responses import RedirectResponse
 import base64
 import binascii
@@ -122,8 +123,14 @@ def build_router(current_user, admin_user, audit):
             bucket=os.environ["R2_BUCKET_NAME"]
             try:
                 r2_client().put_object(Bucket=bucket,Key=key,Body=data,ContentType=TYPES[ext])
-            except Exception:
-                raise HTTPException(502,"Falha no armazenamento R2.")
+            except ClientError as exc:
+                code=str(exc.response.get("Error",{}).get("Code","Unknown"))
+                safe_codes={"AccessDenied","InvalidAccessKeyId","SignatureDoesNotMatch","NoSuchBucket","InvalidArgument","InvalidRequest","AuthorizationHeaderMalformed","RequestTimeTooSkewed","NotImplemented","403","404","400"}
+                raise HTTPException(502,"Falha no armazenamento R2: "+(code if code in safe_codes else "Erro S3 não identificado.")) from None
+            except Exception as exc:
+                kind=type(exc).__name__
+                safe_kinds={"EndpointConnectionError","ConnectTimeoutError","ReadTimeoutError","SSLError","NoCredentialsError","ParamValidationError","ValueError","InvalidEndpointURL","PartialCredentialsError"}
+                raise HTTPException(502,"Falha no armazenamento R2: "+(kind if kind in safe_kinds else "Erro de conexão ou configuração.")) from None
             try:
                 item=db.execute(text("INSERT INTO institutional_documents(title,category,filename,mime,content,storage_key,storage_provider,file_size,checksum_sha256,migrated_at) VALUES(:title,:category,:filename,:mime,:content,:key,'r2',:size,:checksum,now()) RETURNING id"),dict(title=payload.title.strip(),category=category,filename=name,mime=TYPES[ext],content=b"",key=key,size=len(data),checksum=hashlib.sha256(data).hexdigest())).scalar_one()
                 audit(db,request,"CREATE","document",item,payload.title.strip())
