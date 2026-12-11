@@ -1,7 +1,7 @@
 from datetime import date, timedelta
 from calendar import monthrange
 from fastapi import APIRouter, Depends, Request
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from .database import get_db
 from .models import Employee, LeaveHistory
@@ -17,10 +17,11 @@ def build_router(current_user, employee_scope):
         vacations=[]
         licenses=[]
         off=set(db.scalars(select(LeaveHistory.employee_id).where(LeaveHistory.access_unit_id==unit,LeaveHistory.leave_date==reference)))
-        for v in db.scalars(select(VacationRequest).where(VacationRequest.access_unit_id==unit,VacationRequest.actual_start<=reference)):
-            if v.employee_id in names and (reference-v.actual_start).days<v.requested_days:
+        for v in db.scalars(select(VacationRequest).where(VacationRequest.access_unit_id==unit,func.coalesce(VacationRequest.actual_start,VacationRequest.planned_start)<=reference)):
+            start=v.actual_start or v.planned_start
+            if v.employee_id in names and 0 <= (reference-start).days < v.requested_days:
                 e=names[v.employee_id]
-                vacations.append(dict(employee_id=e.id,employee=e.name,category=e.category,end=v.actual_start+timedelta(days=v.requested_days-1)))
+                vacations.append(dict(employee_id=e.id,employee=e.name,category=e.category,end=start+timedelta(days=v.requested_days-1)))
         for l in db.scalars(select(License).where(License.access_unit_id==unit,License.start_date<=reference)):
             if l.employee_id in names and (reference-l.start_date).days<l.days:
                 e=names[l.employee_id]
