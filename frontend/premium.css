@@ -1,0 +1,60 @@
+
+/* MARKYS premium: presentation only; agenda retains its own stylesheet. */
+:root{--bg:#f4f8f7;--surface:#fff;--surface2:#f5faf9;--ink:#203d3a;--muted:#526762;--line:#dce9e6;--accent:#087f75;--selected:#e0f4f0;--shadow:0 4px 18px #164e450b}
+body{font-size:13px;line-height:1.5}
+body:has(#app-content:not(.hidden)) main,.workspace{background:var(--bg)}
+.workspace{padding:20px}
+body:has(#app-content:not(.hidden)) .app-sidebar{background:linear-gradient(165deg,#b5eee5,#65cfc2)!important}
+.app-sidebar .direct-menu{gap:5px}.app-sidebar .tab{min-height:46px;font-size:12px;letter-spacing:.25px}
+.app-sidebar .tab.active,.app-sidebar .tab:hover{background:#f4f8f7!important}
+.app-sidebar .tab.active::before,.app-sidebar .tab:hover::before{box-shadow:6px 6px 0 6px #f4f8f7}
+.app-sidebar .tab.active::after,.app-sidebar .tab:hover::after{box-shadow:6px -6px 0 6px #f4f8f7}
+.sidebar-profile strong{font-size:11px;letter-spacing:1.1px}
+.workspace>.panel:not(#dashboard):not(#exp-cal){border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow)}
+.workspace>.panel:not(#dashboard):not(#exp-cal)>h2:first-child,.workspace>.panel:not(#dashboard):not(#exp-cal)>.section-heading:first-child{background:linear-gradient(115deg,#075e59,#0d9488 75%,#48bdb0);color:white;border-radius:13px;padding:16px 20px;margin:0 0 20px;min-height:0}
+.workspace>.panel:not(#dashboard):not(#exp-cal)>.section-heading:first-child h2{color:white;margin:0}
+.workspace h2{font-size:21px;letter-spacing:-.4px}.workspace h3{font-size:15px;letter-spacing:-.15px}
+.workspace :is(button,input,select,textarea){font-size:13px}
+.workspace :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=hidden]){border:1px solid #cddfdb;border-radius:9px;background:#fff;min-height:38px;padding:8px 10px;box-shadow:none}
+.workspace label{font-size:12px;font-weight:600;color:#365650}
+.workspace button:not(.tab):not(.leave-view){border-radius:9px;min-height:35px;font-weight:600;transition:background .15s,box-shadow .15s}
+.workspace button:not(.secondary):not(.tab):not(.leave-view){background:linear-gradient(135deg,#0d9488,#08766e);border-color:#087f75}
+.workspace button.secondary{background:#f5faf9;border:1px solid #d5e5e1;color:#14665e}
+.workspace button:not(:disabled):hover{box-shadow:0 3px 9px #0d948820}
+button:disabled{opacity:.55;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid #0d9488;outline-offset:2px}
+.workspace .form-grid:not(.hidden){gap:12px 14px}
+.workspace fieldset,.workspace .leave-employee-picker,.workspace #batch-import{border-radius:12px;border-color:var(--line);background:#f8fbfa}
+.workspace .table-wrap{border:1px solid var(--line);border-radius:12px;overflow:auto;box-shadow:none}
+.workspace table{font-size:12px;border-collapse:separate;border-spacing:0}
+.workspace table th{background:#e7f4f1;color:#174b46;font-weight:700;text-align:left}
+.workspace table :is(td,th){padding:10px 12px;border-bottom:1px solid #e4eeeb}
+.workspace tbody tr:nth-child(even){background:#f8fbfa}
+.workspace tbody tr:hover{background:#eef8f5}
+.workspace td button{font-size:11px;min-height:30px;margin:2px}
+.workspace .leave-submenu{gap:7px;flex-wrap:wrap}
+#leave-center .leave-view{border-radius:9px;font-size:12px}
+#dashboard{background:linear-gradient(155deg,#fff 35%,#e0f5f0 100%);border-radius:18px;padding:20px}
+#dashboard .dashboard-welcome{background:transparent!important}
+#dashboard-unit-label{font-family:"Segoe UI",Tahoma,Arial,sans-serif!important;font-size:clamp(20px,2.5vw,30px)!important;text-shadow:none;letter-spacing:-.5px}
+#dashboard .daily-metrics article,#dashboard .dashboard-card{background:#fff!important;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:14px}
+#dashboard .daily-metrics strong{color:#087f75;font-size:26px}
+#dashboard .dashboard-card-heading h2{font-size:14px}
+#dashboard .dashboard-card-heading p,#dashboard .person-row small{font-size:11px}
+#dashboard .person-row strong,#dashboard .dashboard-empty strong{font-size:12px}
+#dashboard .person-row{border:1px solid #e3eeeb;border-radius:9px;padding:7px}
+#document-list>details{background:#fff;border-color:var(--line);border-radius:12px;padding:12px 16px}
+#document-list>details>summary{color:#075e59;font-size:14px}
+#document-list details details{border-color:#a8d9d0;background:#f7fbfa;border-radius:8px;padding:6px 12px}
+#document-list .form-actions{border-color:var(--line);padding:9px 0}
+.login-panel{border:1px solid #d9ebe7;border-radius:22px;box-shadow:0 18px 55px #075e5920;padding:28px}
+.login-panel h2{font-size:23px;letter-spacing:-.5px}
+.login-panel input:not([type=checkbox]){border-radius:10px;border:1px solid #cddfdb;background:#f8fbfa;min-height:42px}
+.login-panel .login-submit{border-radius:10px;background:linear-gradient(115deg,#075e59,#0d9488);min-height:44px}
+.markys-toast{border-radius:12px;box-shadow:0 8px 25px #164e4530;font-size:13px}
+@media(max-width:700px){.workspace{padding:8px}.workspace>.panel:not(#dashboard):not(#exp-cal){padding:10px}.workspace>.panel:not(#dashboard):not(#exp-cal)>h2:first-child,.workspace>.panel:not(#dashboard):not(#exp-cal)>.section-heading:first-child{padding:12px}.app-sidebar .tab{font-size:0}.workspace table :is(td,th){padding:8px}.login-panel{padding:18px}#dashboard{padding:10px}}
+@media(prefers-reduced-motion:reduce){.workspace button{transition:none}}
+/* Preserve the approved agenda against shared control styles. */
+#exp-cal .agenda-day{background:linear-gradient(155deg,#fff,#f1f8f6);border-radius:12px}
+#exp-cal .agenda-day[aria-pressed=true]{background:linear-gradient(145deg,#0d9488,#08766e);color:white}
+#exp-cal #agenda-new{background:white;color:#08776d}
