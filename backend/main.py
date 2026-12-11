@@ -194,6 +194,8 @@ def session_proof(user):
     return hmac.new(APP_SECRET_KEY.encode(), (str(user.id)+":"+user.password_hash+":"+user.role+":"+factor).encode(), hashlib.sha256).hexdigest()
 
 def authenticated_account(request, db):
+    if request.session.get("play_only"):
+        return None
     username = session_username(request)
     user = db.scalar(select(User).where(User.username == username, User.active.is_(True))) if username else None
     if not user or not hmac.compare_digest(request.session.get("account_proof", ""), session_proof(user)):
@@ -391,6 +393,8 @@ def save_unit(payload: UnitSetupIn):
 
 @app.get("/api/auth/status")
 def auth_status(request: Request, db: Session = Depends(get_db)):
+    if play_session(request):
+        return {"authenticated": True, "username": "jogador", "role": "play", "setup_required": False}
     user = authenticated_account(request, db)
     return {"authenticated": bool(user), "username": user.username if user else None,
             "role": user.role if user else None, "setup_required": db.scalar(select(func.count()).select_from(User)) == 0}
@@ -475,6 +479,16 @@ def login(payload: LoginIn, request: Request, db: Session = Depends(get_db)):
         db.commit()
         raise HTTPException(429, "Muitas tentativas. Aguarde 15 minutos antes de tentar novamente.")
     login_name = payload.username.strip()
+    if login_name.casefold() == "jogador":
+        if not hmac.compare_digest(payload.password.encode(), os.getenv("PLAY_SHARED_PASSWORD", "12345").encode()):
+            db.add(LoginAttempt(remote_key=remote_key))
+            db.commit()
+            raise HTTPException(401, "Usuário ou senha inválidos.")
+        request.session.clear()
+        request.session["play_only"] = True
+        request.session["play_started"] = int(time.time())
+        db.commit()
+        return {"username": "jogador", "role": "play"}
     if login_name == os.getenv("ADMIN_USERNAME", "").strip():
         pass
     elif login_name.lower() == "admin":
@@ -1121,4 +1135,14 @@ for module in (expansion_reports, report_exports, expansion_dashboard):
 
 
 from . import play_retro
-app.include_router(play_retro.build_router(current_user))
+def play_session(request: Request):
+    return request.session.get("play_only") is True and 0 <= int(time.time()) - request.session.get("play_started", 0) < 28800
+
+def play_user(request: Request, db: Session = Depends(get_db)):
+    if play_session(request):
+        if request.method != "GET" or "/saves/" in request.url.path:
+            raise HTTPException(403, "Acesso compartilhado não permite salvamentos no servidor.")
+        return None
+    return current_user(request, db)
+
+app.include_router(play_retro.build_router(play_user))

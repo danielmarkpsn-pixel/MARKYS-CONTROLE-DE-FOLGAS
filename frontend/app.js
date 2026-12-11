@@ -41,6 +41,20 @@ function clearEmployeeForm() {
   $("#employee-cancel-edit")?.classList.add("hidden");
 }
 async function boot() {
+  const playState=await api("/api/auth/status");
+  document.body.classList.toggle("play-only",playState.role==="play");
+  if(playState.authenticated&&playState.role==="play"){
+    window.__username="jogador";window.__role="play";
+    $("#unit-setup-panel")?.classList.add("hidden");
+    $("#login-panel").classList.add("hidden");
+    $("#app-content").classList.remove("hidden");
+    $("#logout").classList.remove("hidden");
+    $("#status").textContent="jogador";
+    document.querySelectorAll(".tab,.panel").forEach(x=>x.classList.remove("active"));
+    document.querySelector('[data-panel="play"]')?.click();
+    $("#play").classList.add("active");
+    return;
+  }
   const unit=await api("/api/unit");
   const unitPanel=$("#unit-setup-panel");
   const loginPanel=$("#login-panel");
@@ -82,6 +96,7 @@ async function boot() {
 }
 let dashboardVersion=0;
 async function refreshDashboard(){
+ if(window.__role==="play")return;
  const token=++dashboardVersion;
  try {
   const now=new Date();const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
@@ -124,6 +139,7 @@ function dashboardVisible(){return !!window.__username&&$("#dashboard")?.classLi
 document.addEventListener("visibilitychange",()=>{if(dashboardVisible())refreshDashboard()});
 setInterval(()=>{if(dashboardVisible())refreshDashboard()},60000);
 async function refresh() {
+ if(window.__role==="play")return;
  try {
   const [employees,types,grants,balances,history,limits,lookups]=await Promise.all([
    api("/api/employees"),api("/api/leave-types"),api("/api/grants"),api("/api/balances"),
@@ -296,8 +312,8 @@ $("#forgot-password-link").addEventListener("click",ev=>{ev.preventDefault();$("
 $("#register-link").addEventListener("click",ev=>{ev.preventDefault();$("#registration-area").classList.toggle("hidden");if(!$("#registration-area").classList.contains("hidden"))$("#registration-area").scrollIntoView({behavior:"smooth",block:"nearest"});});
 $("#registration-form").addEventListener("submit",async ev=>{ev.preventDefault();const v=Object.fromEntries(new FormData(ev.currentTarget).entries());const cpf=v.cpf.replace(/\D/g,"");if(v.password!==v.confirm_password){$("#registration-error").textContent="As senhas não conferem.";return;}try{await api("/api/auth/register",{method:"POST",body:JSON.stringify({cpf,password:v.password,confirm_password:v.confirm_password})});$("#login-cpf").value=cpf;$("#registration-form").reset();$("#registration-area").classList.add("hidden");$("#login-error").textContent="Cadastro realizado. Entre com seu CPF e senha.";$("#login-error").classList.remove("error");$("#login-error").style.color="#176b42";}catch(e){$("#registration-error").textContent=e.message;}});
 $("#admin-password-form").addEventListener("submit",async ev=>{ev.preventDefault();const formElement=ev.currentTarget;const v=Object.fromEntries(new FormData(formElement).entries());if(v.new_password!==v.confirm_password){$("#password-change-message").textContent="A confirmação da nova senha não confere." ;$("#password-change-message").classList.remove("hidden");return;}try{await api("/api/auth/change-password",{method:"POST",body:JSON.stringify({current_password:v.current_password,new_password:v.new_password,confirm_password:v.confirm_password})});formElement.reset();$("#password-change-message").textContent="Senha administrativa alterada com sucesso." ;$("#password-change-message").classList.remove("hidden");}catch(e){$("#password-change-message").textContent=e.message;$("#password-change-message").classList.remove("hidden");}});
-$("#logout").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST"});}finally{++dashboardVersion;window.__username=null;window.__role=null;$("#login-form").reset();$("#login-error").textContent="";$("#app-content").classList.add("hidden");$("#login-panel").classList.remove("hidden");$("#logout").classList.add("hidden");$("#status").textContent="Acesso restrito";document.querySelectorAll(".panel,.tab").forEach(x=>x.classList.remove("active"));$("#login-panel").classList.add("active");$("#login-cpf").focus();}});
-document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{if(b.dataset.panel==="users" && window.__role!=="admin")return;if(!$("#"+b.dataset.panel))return;document.querySelectorAll(".tab,.panel").forEach(x=>x.classList.remove("active"));b.classList.add("active");$("#"+b.dataset.panel).classList.add("active");if(b.dataset.panel==="dashboard")refreshDashboard();if(b.dataset.panel==="leave-center"){if($("#leave-employee-filter"))$("#leave-employee-filter").value="";if($("#leave-employee-search"))$("#leave-employee-search").value="";document.querySelector('[data-leave-view="manage"]').click();refresh();}}));
+$("#logout").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST"});}finally{++dashboardVersion;window.__username=null;window.__role=null;document.body.classList.remove("play-only");$("#login-form").reset();$("#login-error").textContent="";$("#app-content").classList.add("hidden");$("#login-panel").classList.remove("hidden");$("#logout").classList.add("hidden");$("#status").textContent="Acesso restrito";document.querySelectorAll(".panel,.tab").forEach(x=>x.classList.remove("active"));$("#login-panel").classList.add("active");$("#login-cpf").focus();}});
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{if(window.__role==="play"&&b.dataset.panel!=="play")return;if(b.dataset.panel==="users" && window.__role!=="admin")return;if(!$("#"+b.dataset.panel))return;document.querySelectorAll(".tab,.panel").forEach(x=>x.classList.remove("active"));b.classList.add("active");$("#"+b.dataset.panel).classList.add("active");if(b.dataset.panel==="dashboard")refreshDashboard();if(b.dataset.panel==="leave-center"){if($("#leave-employee-filter"))$("#leave-employee-filter").value="";if($("#leave-employee-search"))$("#leave-employee-search").value="";document.querySelector('[data-leave-view="manage"]').click();refresh();}}));
 $("#refresh")?.addEventListener("click",refresh);
 $("#expired-refresh").addEventListener("click",refresh);
 
