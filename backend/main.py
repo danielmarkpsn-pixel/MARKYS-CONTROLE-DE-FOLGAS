@@ -1118,6 +1118,4 @@ for module in (expansion_reports, report_exports, expansion_dashboard):
 
 
 
-from . import play_arena, play_ranking
-app.include_router(play_arena.build_router(current_user, employee_scope))
-app.include_router(play_ranking.build_router(current_user, employee_scope))
+
