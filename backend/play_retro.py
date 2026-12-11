@@ -1,4 +1,6 @@
 import os
+import hashlib
+from pathlib import PurePosixPath
 import base64
 import binascii
 from fastapi import APIRouter, Depends, HTTPException
@@ -16,16 +18,26 @@ def build_router(current_user):
     def bucket():
         if not r2_enabled(): raise HTTPException(503,"Armazenamento indisponível")
         return os.environ["R2_BUCKET_NAME"]
+    def library():
+        games=[]
+        try:
+            for page in r2_client().get_paginator("list_objects_v2").paginate(Bucket=bucket(),Prefix="super nintendo/"):
+                for obj in page.get("Contents",[]):
+                    key=obj["Key"]
+                    if not key.lower().endswith((".sfc",".smc")) or not obj.get("Size"): continue
+                    games.append({"id":hashlib.sha256(key.encode()).hexdigest(),"title":PurePosixPath(key).stem,"category":"Super Nintendo","rom_key":key})
+        except ClientError:
+            raise HTTPException(502,"Não foi possível consultar o catálogo R2")
+        return sorted(games,key=lambda g:g["title"].casefold())
     def game(db,game_id):
-        row=db.execute(text("SELECT id,title,rom_key FROM play_retro_games WHERE id=:id AND active=true"),{"id":game_id}).mappings().first()
-        if not row or not row["rom_key"].startswith("retro/roms/") or not row["rom_key"].lower().endswith((".sfc",".smc")):
-            raise HTTPException(404,"Jogo indisponível")
+        row=next((g for g in library() if g["id"]==game_id),None)
+        if not row: raise HTTPException(404,"Jogo indisponível")
         return row
     @router.get("")
-    def catalog(user=Depends(current_user),db=Depends(get_db)):
-        return [dict(x) for x in db.execute(text("SELECT id,title,category FROM play_retro_games WHERE active=true ORDER BY title")).mappings()]
+    def catalog(user=Depends(current_user)):
+        return [{k:v for k,v in g.items() if k!="rom_key"} for g in library()]
     @router.get("/{game_id}/launch")
-    def launch(game_id:int,user=Depends(current_user),db=Depends(get_db)):
+    def launch(game_id:str,user=Depends(current_user),db=Depends(get_db)):
         row=game(db,game_id)
         url=r2_client().generate_presigned_url("get_object",Params={"Bucket":bucket(),"Key":row["rom_key"]},ExpiresIn=300)
         return {"title":row["title"],"url":url}
@@ -33,7 +45,7 @@ def build_router(current_user):
         if not 1<=slot<=3: raise HTTPException(400,"Slot inválido")
         return f"retro/saves/{user.id}/{game_id}/{slot}.state"
     @router.put("/{game_id}/saves/{slot}")
-    def save(game_id:int,slot:int,payload:SaveIn,user=Depends(current_user),db=Depends(get_db)):
+    def save(game_id:str,slot:int,payload:SaveIn,user=Depends(current_user),db=Depends(get_db)):
         game(db,game_id)
         key=save_key(user,game_id,slot)
         try: data=base64.b64decode(payload.content,validate=True)
@@ -42,7 +54,7 @@ def build_router(current_user):
         r2_client().put_object(Bucket=bucket(),Key=key,Body=data,ContentType="application/octet-stream")
         return {"saved":True}
     @router.get("/{game_id}/saves/{slot}")
-    def load(game_id:int,slot:int,user=Depends(current_user),db=Depends(get_db)):
+    def load(game_id:str,slot:int,user=Depends(current_user),db=Depends(get_db)):
         game(db,game_id)
         key=save_key(user,game_id,slot)
         try:
