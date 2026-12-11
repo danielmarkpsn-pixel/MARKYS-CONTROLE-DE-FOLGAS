@@ -4,3 +4,41 @@
 #play .quiz-question,#play .quiz-result,#play .quiz-clock{text-align:center;color:#285d58}#play .quiz-progress{display:block;width:min(100%,500px);height:12px;margin:12px auto;accent-color:#51b49b}#play .quiz-options button{min-height:48px;white-space:normal}#play .quiz-options .quiz-correct{background:#b9e8cf!important;color:#17543b!important;opacity:1}#play .quiz-options .quiz-wrong{background:#f6d5dc!important;color:#8b3045!important;opacity:1}
 #play .strategy-grid{gap:0;max-width:520px;border:4px solid #a4cfc4;border-radius:10px;overflow:hidden}#play .strategy-grid .play-cell{border:0;border-radius:0;font-size:clamp(18px,5vw,44px);line-height:1;text-shadow:0 1px 2px #385e55}#play .strategy-grid .light-square{background:#eaf5ef!important}#play .strategy-grid .dark-square{background:#83b9ab!important}#play .strategy-grid .selected{box-shadow:inset 0 0 0 3px #d6aa46}#play .strategy-grid .target{box-shadow:inset 0 0 0 4px #367e69}#play .strategy-grid .captured{opacity:.45}
 #play .retro-catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}#play .retro-cover{display:grid;place-items:center;min-height:95px;background:linear-gradient(135deg,#d4eae4,#cce1f4);border-radius:10px;color:#345e60;font-weight:800}.markys-retro-dialog{width:min(1000px,94vw);height:min(760px,90vh);padding:0;border:1px solid #a4cfc4;border-radius:16px;background:#eaf5ef;overflow:hidden}.markys-retro-dialog::backdrop{background:#123c3977}.markys-retro-dialog[open]{display:flex;flex-direction:column}.markys-retro-dialog .retro-bar{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;background:#cceee3;color:#24564e}.markys-retro-dialog iframe{flex:1;width:100%;border:0;min-height:0}
+
+/* MARKYS PLAY Premium — scoped to recreation */
+#play .play-hero{background:linear-gradient(125deg,#c4efdc,#e9faf5 55%,#c5eaf5);border:1px solid #fff;box-shadow:0 8px 24px #24564e12}
+#play .play-card{background:linear-gradient(145deg,#fff,#e3f5f0)!important;border:1px solid #c3e2da;box-shadow:0 8px 18px #285d5814;transition:transform .2s,box-shadow .2s}
+#play .play-card:hover{transform:translateY(-4px);box-shadow:0 12px 22px #285d5822}
+#play .play-card strong{font-size:18px}#play .play-card button{background:linear-gradient(100deg,#b5e9db,#bde8f3)!important;border-radius:20px}
+#play .play-symbol{display:grid;place-items:center;width:100%;height:90px;border-radius:12px;background:radial-gradient(ellipse at 50% 80%,#b7e4d8,#effaf7);font-size:0}
+#play .play-symbol:after{content:"";width:55px;height:55px;border-radius:14px;background:linear-gradient(145deg,#fff,#80d5c8);box-shadow:0 5px 0 #62aa9c,0 10px 15px #24564e30}
+#play .game-art-chess:after{content:"♞";font-size:45px;text-align:center;color:#315f64}
+#play .game-art-checkers:after{border-radius:50%;border:7px double #fff}
+#play .game-art-memory:after{transform:rotate(-12deg);border:4px solid white;box-shadow:12px 5px 0 #a0d8ec}
+#play .game-art-quiz:after{content:"?";font-size:42px;text-align:center;color:#315f64}
+#play .game-art-snake:after{border-radius:50% 15% 50% 15%;transform:rotate(-30deg)}
+#play .game-art-retro:after{border-radius:25px 25px 16px 16px;width:75px;height:42px;border:5px solid white}
+#play .strategy-grid{border:8px solid #d0e9e3;border-radius:16px;box-shadow:0 12px 24px #24564e25;max-width:540px}
+#play .strategy-grid .play-cell{position:relative;display:grid;place-items:center}
+#play .strategy-grid .play-cell svg{width:86%;height:86%;filter:drop-shadow(0 2px 1px #163d4520);pointer-events:none}
+#play [data-game="chess"] .light-square{background:#fff!important}#play [data-game="chess"] .dark-square{background:#dce5e8!important}
+#play .dama-number{position:absolute;top:3px;left:4px;font-size:10px;color:#315f64;text-shadow:none}
+#play .dama-piece{width:76%;height:76%;border-radius:50%;display:grid;place-items:center;font-size:clamp(14px,3vw,28px);box-shadow:0 4px 0 #254c5066,0 5px 6px #173b4544,inset 0 0 0 4px #ffffff33,inset 0 0 0 8px #00000012}
+#play .dama-piece.ivory{background:radial-gradient(circle at 35% 25%,#fff,#e2e5dd 65%,#b9c8c1);color:#63828a}
+#play .dama-piece.onyx{background:radial-gradient(circle at 35% 25%,#60777a,#263d42 65%,#172b30);color:#e1f5ee}
+#play [data-game="quiz"]{padding:24px;border-radius:22px;background:radial-gradient(ellipse at 10% 0,#d3f4d9,transparent 60%),linear-gradient(125deg,#c5efdf,#c5eaf5)}
+#play .quiz-question{background:white;border-radius:20px;padding:24px;box-shadow:0 6px 0 #80b8aa44}
+#play .quiz-options{grid-template-columns:repeat(2,minmax(0,1fr));counter-reset:answer}
+#play .quiz-options button{border-radius:30px;background:white!important;counter-increment:answer;text-align:left}
+#play .quiz-options button:before{content:counter(answer,upper-alpha);display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;background:#b5e9db;margin-right:8px}
+#play .quiz-options .quiz-correct{background:#b9e8cf!important}#play .quiz-options .quiz-wrong{background:#f6d5dc!important}
+#play .memory-grid .play-cell{box-shadow:0 4px 0 #8fbdb4,0 6px 9px #24564e22;border:2px solid white}
+#play .memory-grid .revealed svg{filter:drop-shadow(2px 3px 0 #b9e8df);color:#168b83}
+#play .retro-catalog{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;padding:24px 12px;perspective:900px}
+#play .retro-catalog .play-card{flex:0 0 190px;scroll-snap-align:center;transform:rotateY(-12deg);transition:transform .2s}
+#play .retro-catalog .play-card:hover,#play .retro-catalog .play-card:focus-within{transform:rotateY(0) scale(1.04)}
+#play .retro-cover{min-height:170px;width:100%;padding:12px;text-align:center;border-left:8px solid #77b8ad;box-sizing:border-box}
+#play [data-game="ranking"] .play-options{background:linear-gradient(145deg,#e0f5ee,#e0f0fa);border-radius:20px;padding:18px}
+#play [data-game="ranking"] .play-options p{background:white;padding:12px;border-radius:12px;margin:2px 0;box-shadow:0 2px 5px #24564e12}
+@media(max-width:480px){#play .quiz-options{grid-template-columns:1fr}#play [data-game="quiz"]{padding:12px}}
+@media(prefers-reduced-motion:reduce){#play .play-card{transition:none}}
