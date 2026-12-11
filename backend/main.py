@@ -1124,3 +1124,6 @@ app.include_router(play_arena.build_router(current_user, employee_scope))
 
 from . import play_ranking
 app.include_router(play_ranking.build_router(current_user, employee_scope))
+
+from . import play_retro
+app.include_router(play_retro.build_router(current_user))
