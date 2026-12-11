@@ -35,7 +35,7 @@ def build_router(current_user, employee_scope):
         now = datetime.utcnow()
         execute(db, "INSERT INTO play_presence (user_id, unit_id, seen_at) VALUES (:u,:unit,:now) ON CONFLICT (user_id) DO UPDATE SET unit_id=excluded.unit_id, seen_at=excluded.seen_at", u=user.id, unit=unit, now=now)
         players = execute(db, "SELECT p.user_id FROM play_presence p JOIN users u ON u.id=p.user_id WHERE p.unit_id=:unit AND p.seen_at>=:cutoff AND p.user_id<>:u AND u.active=true ORDER BY p.user_id LIMIT 100", unit=unit, cutoff=now-timedelta(seconds=45), u=user.id).mappings().all()
-        rows = execute(db, "SELECT id, game, creator_id, opponent_id, status FROM play_duels WHERE unit_id=:unit AND ((status='waiting' AND expires_at>:now AND (opponent_id IS NULL OR opponent_id=:u OR creator_id=:u)) OR (status='accepted' AND (creator_id=:u OR opponent_id=:u))) ORDER BY id DESC LIMIT 100", unit=unit, now=now, u=user.id).mappings().all()
+        rows = execute(db, "SELECT id, game, creator_id, opponent_id, status, expires_at, match_result FROM play_duels WHERE unit_id=:unit AND ((status='waiting' AND expires_at>:now AND (opponent_id IS NULL OR opponent_id=:u OR creator_id=:u)) OR ((creator_id=:u OR opponent_id=:u))) ORDER BY id DESC LIMIT 100", unit=unit, now=now, u=user.id).mappings().all()
         db.commit()
         return {"me":user.id,"players":[dict(p) for p in players],"duels":[dict(x) for x in rows]}
     @router.post("")
