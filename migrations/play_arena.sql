@@ -15,3 +15,6 @@ CREATE TABLE IF NOT EXISTS play_duels (
  CHECK (creator_id <> opponent_id)
 );
 CREATE INDEX IF NOT EXISTS play_duels_unit_status ON play_duels(unit_id,status);
+
+ALTER TABLE play_duels ADD COLUMN IF NOT EXISTS moves_json TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE play_duels ADD COLUMN IF NOT EXISTS match_result VARCHAR(8);

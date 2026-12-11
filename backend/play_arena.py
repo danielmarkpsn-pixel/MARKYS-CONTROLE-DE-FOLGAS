@@ -1,3 +1,5 @@
+import chess
+import json
 from datetime import datetime, timedelta
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -10,6 +12,10 @@ from .models import User
 class Challenge(BaseModel):
     game: Literal["chess", "checkers"]
     opponent: int | None = Field(default=None, gt=0)
+
+class Move(BaseModel):
+    uci: str = Field(pattern=r"^[a-h][1-8][a-h][1-8][qrbn]?$")
+    version: int = Field(ge=0)
 
 def build_router(current_user, employee_scope):
     router = APIRouter(prefix="/api/play/arena")
@@ -54,4 +60,32 @@ def build_router(current_user, employee_scope):
         if not row: raise HTTPException(409,"Desafio indisponível")
         db.commit()
         return {"id":row[0]}
+    def match(db, request, user, duel_id, lock=False):
+        unit=scope(db,request,user)
+        row=execute(db,"SELECT * FROM play_duels WHERE id=:id AND unit_id=:unit AND game='chess' AND status='accepted' AND (creator_id=:u OR opponent_id=:u)"+(" FOR UPDATE" if lock else ""),id=duel_id,unit=unit,u=user.id).mappings().first()
+        if not row: raise HTTPException(404,"Partida indisponível")
+        board=chess.Board()
+        for move in json.loads(row["moves_json"]):
+            board.push_uci(move)
+        return row,board
+    def state(row,board,user):
+        outcome=board.outcome(claim_draw=False)
+        return {"fen":board.fen(),"version":len(board.move_stack),"color":"w" if row["creator_id"]==user.id else "b","turn":"w" if board.turn else "b","legal":[m.uci() for m in board.legal_moves] if not outcome else [],"result":outcome.result() if outcome else row["match_result"],"history":[m.uci() for m in board.move_stack]}
+    @router.get("/{duel_id}/chess")
+    def chess_state(duel_id:int,request:Request,user:User=Depends(current_user),db:Session=Depends(get_db)):
+        row,board=match(db,request,user,duel_id)
+        return state(row,board,user)
+    @router.post("/{duel_id}/chess")
+    def chess_move(duel_id:int,payload:Move,request:Request,user:User=Depends(current_user),db:Session=Depends(get_db)):
+        row,board=match(db,request,user,duel_id,True)
+        if row["match_result"] or board.is_game_over() or len(board.move_stack)!=payload.version or board.turn!=(row["creator_id"]==user.id):
+            raise HTTPException(409,"Partida atualizada ou turno inválido")
+        move=chess.Move.from_uci(payload.uci)
+        if move not in board.legal_moves: raise HTTPException(400,"Jogada inválida")
+        board.push(move)
+        result=board.outcome(claim_draw=False)
+        value=result.result() if result else None
+        execute(db,"UPDATE play_duels SET moves_json=:moves,match_result=:result WHERE id=:id",moves=json.dumps([m.uci() for m in board.move_stack]),result=value,id=duel_id)
+        db.commit()
+        return state(dict(row,match_result=value),board,user)
     return router
