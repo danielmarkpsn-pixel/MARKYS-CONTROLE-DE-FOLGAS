@@ -1,60 +1,61 @@
-
-/* MARKYS premium: presentation only; agenda retains its own stylesheet. */
-:root{--bg:#f4f8f7;--surface:#fff;--surface2:#f5faf9;--ink:#203d3a;--muted:#526762;--line:#dce9e6;--accent:#087f75;--selected:#e0f4f0;--shadow:0 4px 18px #164e450b}
+/* MARKYS RH V2: isolated visual layer. */
+:root{--bg:#edf7f6;--surface:#fff;--surface2:#f4faf9;--ink:#192d38;--muted:#49666c;--navy:#194b50;--blue:#087e75;--accent:#087e75;--line:#d6e8e5;--selected:#d8f5ed;--shadow:0 8px 28px #184e5010}
 body{font-size:13px;line-height:1.5}
-body:has(#app-content:not(.hidden)) main,.workspace{background:var(--bg)}
-.workspace{padding:20px}
-body:has(#app-content:not(.hidden)) .app-sidebar{background:linear-gradient(165deg,#b5eee5,#65cfc2)!important}
-.app-sidebar .direct-menu{gap:5px}.app-sidebar .tab{min-height:46px;font-size:12px;letter-spacing:.25px}
-.app-sidebar .tab.active,.app-sidebar .tab:hover{background:#f4f8f7!important}
-.app-sidebar .tab.active::before,.app-sidebar .tab:hover::before{box-shadow:6px 6px 0 6px #f4f8f7}
-.app-sidebar .tab.active::after,.app-sidebar .tab:hover::after{box-shadow:6px -6px 0 6px #f4f8f7}
-.sidebar-profile strong{font-size:11px;letter-spacing:1.1px}
-.workspace>.panel:not(#dashboard):not(#exp-cal){border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow)}
-.workspace>.panel:not(#dashboard):not(#exp-cal)>h2:first-child,.workspace>.panel:not(#dashboard):not(#exp-cal)>.section-heading:first-child{background:linear-gradient(115deg,#075e59,#0d9488 75%,#48bdb0);color:white;border-radius:13px;padding:16px 20px;margin:0 0 20px;min-height:0}
-.workspace>.panel:not(#dashboard):not(#exp-cal)>.section-heading:first-child h2{color:white;margin:0}
-.workspace h2{font-size:21px;letter-spacing:-.4px}.workspace h3{font-size:15px;letter-spacing:-.15px}
-.workspace :is(button,input,select,textarea){font-size:13px}
-.workspace :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=hidden]){border:1px solid #cddfdb;border-radius:9px;background:#fff;min-height:38px;padding:8px 10px;box-shadow:none}
-.workspace label{font-size:12px;font-weight:600;color:#365650}
-.workspace button:not(.tab):not(.leave-view){border-radius:9px;min-height:35px;font-weight:600;transition:background .15s,box-shadow .15s}
-.workspace button:not(.secondary):not(.tab):not(.leave-view){background:linear-gradient(135deg,#0d9488,#08766e);border-color:#087f75}
-.workspace button.secondary{background:#f5faf9;border:1px solid #d5e5e1;color:#14665e}
-.workspace button:not(:disabled):hover{box-shadow:0 3px 9px #0d948820}
-button:disabled{opacity:.55;cursor:not-allowed}
-button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid #0d9488;outline-offset:2px}
-.workspace .form-grid:not(.hidden){gap:12px 14px}
-.workspace fieldset,.workspace .leave-employee-picker,.workspace #batch-import{border-radius:12px;border-color:var(--line);background:#f8fbfa}
-.workspace .table-wrap{border:1px solid var(--line);border-radius:12px;overflow:auto;box-shadow:none}
-.workspace table{font-size:12px;border-collapse:separate;border-spacing:0}
-.workspace table th{background:#e7f4f1;color:#174b46;font-weight:700;text-align:left}
-.workspace table :is(td,th){padding:10px 12px;border-bottom:1px solid #e4eeeb}
-.workspace tbody tr:nth-child(even){background:#f8fbfa}
-.workspace tbody tr:hover{background:#eef8f5}
-.workspace td button{font-size:11px;min-height:30px;margin:2px}
-.workspace .leave-submenu{gap:7px;flex-wrap:wrap}
-#leave-center .leave-view{border-radius:9px;font-size:12px}
-#dashboard{background:linear-gradient(155deg,#fff 35%,#e0f5f0 100%);border-radius:18px;padding:20px}
-#dashboard .dashboard-welcome{background:transparent!important}
-#dashboard-unit-label{font-family:"Segoe UI",Tahoma,Arial,sans-serif!important;font-size:clamp(20px,2.5vw,30px)!important;text-shadow:none;letter-spacing:-.5px}
-#dashboard .daily-metrics article,#dashboard .dashboard-card{background:#fff!important;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:14px}
-#dashboard .daily-metrics strong{color:#087f75;font-size:26px}
-#dashboard .dashboard-card-heading h2{font-size:14px}
-#dashboard .dashboard-card-heading p,#dashboard .person-row small{font-size:11px}
-#dashboard .person-row strong,#dashboard .dashboard-empty strong{font-size:12px}
-#dashboard .person-row{border:1px solid #e3eeeb;border-radius:9px;padding:7px}
-#document-list>details{background:#fff;border-color:var(--line);border-radius:12px;padding:12px 16px}
-#document-list>details>summary{color:#075e59;font-size:14px}
-#document-list details details{border-color:#a8d9d0;background:#f7fbfa;border-radius:8px;padding:6px 12px}
-#document-list .form-actions{border-color:var(--line);padding:9px 0}
-.login-panel{border:1px solid #d9ebe7;border-radius:22px;box-shadow:0 18px 55px #075e5920;padding:28px}
-.login-panel h2{font-size:23px;letter-spacing:-.5px}
-.login-panel input:not([type=checkbox]){border-radius:10px;border:1px solid #cddfdb;background:#f8fbfa;min-height:42px}
-.login-panel .login-submit{border-radius:10px;background:linear-gradient(115deg,#075e59,#0d9488);min-height:44px}
-.markys-toast{border-radius:12px;box-shadow:0 8px 25px #164e4530;font-size:13px}
-@media(max-width:700px){.workspace{padding:8px}.workspace>.panel:not(#dashboard):not(#exp-cal){padding:10px}.workspace>.panel:not(#dashboard):not(#exp-cal)>h2:first-child,.workspace>.panel:not(#dashboard):not(#exp-cal)>.section-heading:first-child{padding:12px}.app-sidebar .tab{font-size:0}.workspace table :is(td,th){padding:8px}.login-panel{padding:18px}#dashboard{padding:10px}}
-@media(prefers-reduced-motion:reduce){.workspace button{transition:none}}
-/* Preserve the approved agenda against shared control styles. */
-#exp-cal .agenda-day{background:linear-gradient(155deg,#fff,#f1f8f6);border-radius:12px}
-#exp-cal .agenda-day[aria-pressed=true]{background:linear-gradient(145deg,#0d9488,#08766e);color:white}
-#exp-cal #agenda-new{background:white;color:#08776d}
+body:not(:has(#app-content:not(.hidden))){background:radial-gradient(circle at 12% 15%,#b8f6d9,transparent 45%),linear-gradient(130deg,#66c9b9,#7ed4e7);min-height:100vh}
+body:not(:has(#app-content:not(.hidden)))>header,body:not(:has(#app-content:not(.hidden))) .intro{display:none}
+body:not(:has(#app-content:not(.hidden))) main{max-width:1120px;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+#login-panel.active:not(.hidden){display:grid;grid-template-columns:1fr 1fr;width:100%;max-width:960px;margin:0;padding:0;overflow:hidden;border:1px solid #ffffffa0;border-radius:28px;background:#fff;box-shadow:0 25px 80px #125d6240;text-align:left}
+.login-art{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:clamp(28px,5vw,58px);background:linear-gradient(150deg,#b4f7c5,#76e3c6 48%,#70cce9);color:#194b50}
+.login-art:before,.login-art:after{content:"";position:absolute;z-index:-1;border-radius:36px;background:#ffffff40;width:220px;height:200px;transform:rotate(-12deg)}
+.login-art:before{top:-65px;left:-80px}.login-art:after{bottom:-70px;right:-50px}
+.login-art img{width:210px;max-width:80%;height:auto;margin:0 0 24px}
+.login-art h1{font-size:clamp(25px,3vw,38px);line-height:1.12;letter-spacing:-1.5px;margin:0 0 10px;color:#194b50}
+.login-art p{font-size:14px;max-width:270px;color:#28575d;margin:0 0 28px}.login-art span{font-size:10px;font-weight:700;letter-spacing:2px}
+.login-access{padding:36px clamp(22px,4vw,52px);min-width:0;text-align:center}
+#login-panel .login-access>.login-logo{display:none}
+#login-panel h2{font-size:30px;color:#192d38;letter-spacing:-1px;margin:0 0 4px}
+#login-panel .login-subtitle{font-size:13px;color:#49666c;margin:0 0 24px}
+.login-panel .login-form{gap:13px}.login-panel .login-form label{color:#31565b;font-weight:600}
+.login-panel input:not([type=checkbox]){border:1px solid #d9e9e7;border-radius:22px;background:#f2f8f7;min-height:44px;padding:10px 16px}
+.login-panel button.login-submit{border:0;border-radius:24px;background:linear-gradient(100deg,#75d1ea,#9aefbd)!important;color:#174c50!important;box-shadow:0 6px 18px #69cbbb35;font-weight:700;min-height:46px}
+#login-panel .lgpd-notice{font-size:10px}.login-panel .login-footnote{margin-top:16px;padding-top:12px}
+#unit-setup-panel{background:white;border-radius:24px;padding:28px;box-shadow:var(--shadow)}
+#unit-setup-panel .login-logo{width:160px}
+body:has(#app-content:not(.hidden))>header{background:white;border:0;min-height:70px;padding:8px 24px;box-shadow:0 2px 14px #164e4510}
+header .brand-logo{width:58px;height:54px;object-fit:contain}
+body:has(#app-content:not(.hidden))>header:after{content:"MARKYS RH";font-size:19px;letter-spacing:1px;font-weight:750;color:#192d38}
+body:has(#app-content:not(.hidden)) main{background:var(--bg)}
+body:has(#app-content:not(.hidden)) .app-sidebar{background:linear-gradient(165deg,#c5f7dc,#9ee9df 55%,#8bd5e6)!important;padding:18px 12px!important;gap:16px}
+.app-sidebar .direct-menu{gap:6px}.app-sidebar .tab{border-radius:14px!important;min-height:45px;font-size:12px;letter-spacing:.3px;padding:10px 12px}
+.app-sidebar .tab.active,.app-sidebar .tab:hover{background:#ffffffc9!important;box-shadow:0 3px 12px #2b77731a!important}
+.app-sidebar .tab:before,.app-sidebar .tab:after{display:none!important}
+.sidebar-profile strong{font-size:11px;letter-spacing:1px;color:#28575d}
+.sidebar-account{padding-right:0}.sidebar-account .sidebar-footer{font-weight:700;letter-spacing:1px}
+body:has(#app-content:not(.hidden)) .workspace{background:var(--bg);padding:22px}
+body:has(#app-content:not(.hidden))>.developer-credit{background:#d6f2ed!important;color:#31565b!important}
+.workspace>.panel:not(#exp-cal):not(#dashboard){border:1px solid #d6e8e5;border-radius:22px;padding:22px;box-shadow:var(--shadow)}
+.workspace>.panel:not(#exp-cal):not(#dashboard)>h2:first-child,.workspace>.panel:not(#exp-cal):not(#dashboard)>.section-heading:first-child{background:linear-gradient(110deg,#c2f5d5,#b1eee6,#b3e6f3);border-radius:16px;padding:18px 22px;margin:0 0 22px;color:#194b50;min-height:64px}
+.workspace>.panel:not(#exp-cal):not(#dashboard)>.section-heading:first-child h2{margin:0;color:#194b50}
+.workspace>.panel:not(#exp-cal) h2{font-size:22px;letter-spacing:-.6px}
+.workspace>.panel:not(#exp-cal) :is(input,select,textarea):not([type=checkbox]):not([type=radio]):not([type=hidden]){background:#f5faf9;border:1px solid #d5e7e4;border-radius:11px;min-height:38px;padding:8px 12px;font-size:13px}
+.workspace>.panel:not(#exp-cal) label{color:#31565b;font-weight:600;font-size:12px}
+.workspace>.panel:not(#exp-cal) button:not(.secondary):not(.tab):not(.leave-view){background:linear-gradient(110deg,#087e75,#08756c);border-radius:12px;color:white;min-height:36px;font-size:12px}
+.workspace>.panel:not(#exp-cal) button.secondary{background:#e5f5f1;color:#215d58;border-radius:12px;border:1px solid #cce7e1}
+.workspace>.panel:not(#exp-cal) .table-wrap{border:1px solid #d6e8e5;border-radius:14px;overflow:auto}
+.workspace>.panel:not(#exp-cal) table{font-size:12px;border-spacing:0}
+.workspace>.panel:not(#exp-cal) th{background:#dff3ee;color:#245b58;font-weight:700;padding:12px}
+.workspace>.panel:not(#exp-cal) td{padding:10px 12px;border-bottom:1px solid #e4eeeb}
+.workspace>.panel:not(#exp-cal) tbody tr:nth-child(even){background:#f6faf9}
+.workspace>.panel:not(#exp-cal) tbody tr:hover{background:#eaf8f4}
+.workspace>.panel:not(#exp-cal) fieldset{background:#f8fcfb;border-color:#d6e8e5;border-radius:14px}
+#dashboard{background:transparent;border:0;box-shadow:none;padding:0}
+#dashboard .dashboard-welcome{background:linear-gradient(110deg,#c2f5d5,#a9e9e4,#b3e6f3)!important;border-radius:20px;padding:24px;margin-bottom:18px}
+#dashboard-unit-label{font-family:"Segoe UI",Arial,sans-serif!important;font-size:clamp(20px,2.5vw,30px)!important;text-shadow:none!important;letter-spacing:-.5px}
+#dashboard .daily-metrics article{background:white;border:1px solid #d6e8e5;border-radius:18px;padding:20px;box-shadow:var(--shadow);border-top:4px solid #75cfc1}
+#dashboard .daily-metrics article:nth-child(2){border-top-color:#8ad9a7}#dashboard .daily-metrics article:nth-child(3){border-top-color:#79cbe3}
+#dashboard .daily-metrics strong{font-size:32px;color:#087e75}
+#dashboard .dashboard-card{background:white!important;border:1px solid #d6e8e5;border-radius:18px;padding:16px;box-shadow:var(--shadow);margin-bottom:12px}
+#dashboard .dashboard-card-heading h2{font-size:15px}#dashboard .person-row{background:#f5faf9;border:1px solid #e1eeeb;border-radius:10px;padding:8px}
+#document-list>details{background:#f8fcfb;border-color:#d6e8e5;border-radius:14px;padding:12px 16px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #087e75;outline-offset:2px}
+@media(max-width:700px){body:not(:has(#app-content:not(.hidden))) main{padding:12px}#login-panel.active:not(.hidden){grid-template-columns:1fr}.login-art{padding:20px;align-items:center;text-align:center}.login-art img{width:100px;margin:0 0 8px}.login-art h1{font-size:22px}.login-art p,.login-art span{display:none}.login-access{padding:24px 20px}body:has(#app-content:not(.hidden)) .workspace{padding:8px}body:has(#app-content:not(.hidden)) .app-sidebar{padding:10px 5px!important}body .app-sidebar .tab{font-size:0;padding:8px 4px;justify-content:center}.workspace>.panel:not(#exp-cal):not(#dashboard){padding:10px}#dashboard .daily-metrics{grid-template-columns:1fr}#dashboard .dashboard-welcome{padding:14px}}
