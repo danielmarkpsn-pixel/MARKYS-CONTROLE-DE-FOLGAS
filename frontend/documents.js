@@ -16,10 +16,9 @@ function render(){
    heading.textContent=type+" ("+all.length+")";sub.append(heading);sub.open=!!term||opened.has(key);sub.ontoggle=()=>{if(sub.open)opened.add(key);else opened.delete(key)};
    const total=Math.max(1,Math.ceil(all.length/10)),page=Math.min(pages[key]||1,total);
    for(const d of all.slice((page-1)*10,page*10)){
-    const row=document.createElement("div");row.className="form-actions";const name=document.createElement("span");name.textContent=d.title;row.append(name);
+    const row=document.createElement("div");row.className="form-actions";const name=document.createElement("span");name.textContent=d.filename;row.append(name);
     const a=document.createElement("a");a.href="/api/documents/"+d.id+"/file";a.target="_blank";a.rel="noopener noreferrer";a.textContent=type==="PDF"?"Abrir / imprimir":"Baixar / imprimir";row.append(a);
     if(window.__role==="admin"){
-     row.append(button("Editar descrição",async()=>{const title=prompt("Descrição do documento",d.title);if(!title||!title.trim())return;try{await api("/api/documents/"+d.id,{method:"PATCH",body:JSON.stringify({title})});await load();notify("Descrição atualizada.")}catch(e){notify(e.message,true)}}));
      row.append(button("Excluir",async()=>{if(!confirm("Excluir de todas as unidades?"))return;try{await api("/api/documents/"+d.id,{method:"DELETE"});await load();notify("Documento excluído.")}catch(e){notify(e.message,true)}}));
     }sub.append(row);
    }
@@ -33,6 +32,6 @@ async function load(){try{[items,groups]=await Promise.all([api("/api/documents"
 groupForm.addEventListener("submit",async e=>{e.preventDefault();try{await api("/api/documents/groups",{method:"POST",body:JSON.stringify({name:groupForm.elements.name.value})});groupForm.reset();await load();notify("Classificação criada.")}catch(err){notify(err.message,true)}});
 search.addEventListener("input",()=>{pages={};render()});
 document.querySelector('[data-panel="documents"]').addEventListener("click",load);
-form.addEventListener("submit",async e=>{e.preventDefault();const file=form.elements.file.files[0];if(!file)return;if(file.size>3*1024*1024){notify("Limite temporário de 3 MB por arquivo.",true);return;}const button=form.querySelector("button");button.disabled=true;try{const content=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=reject;reader.readAsDataURL(file)});await api("/api/documents",{method:"POST",body:JSON.stringify({title:form.elements.title.value,category:form.elements.category.value,filename:file.name,content})});form.reset();await load();notify("Documento incluído.")}catch(err){notify(err.message||"Falha ao incluir documento.",true)}finally{button.disabled=false}});
+form.addEventListener("submit",async e=>{e.preventDefault();const file=form.elements.file.files[0];if(!file)return;if(file.size>3*1024*1024){notify("Limite temporário de 3 MB por arquivo.",true);return;}const button=form.querySelector("button");button.disabled=true;try{const content=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]);reader.onerror=reject;reader.readAsDataURL(file)});await api("/api/documents",{method:"POST",body:JSON.stringify({title:Array.from(file.name).slice(0,160).join(""),category:form.elements.category.value,filename:file.name,content})});form.reset();await load();notify("Documento incluído.")}catch(err){notify(err.message||"Falha ao incluir documento.",true)}finally{button.disabled=false}});
 document.getElementById("logout")?.addEventListener("click",()=>{items=[];groups=[];pages={};opened.clear();host.replaceChildren();nav.replaceChildren();form.reset();groupForm.reset();search.value="";});
 })();
