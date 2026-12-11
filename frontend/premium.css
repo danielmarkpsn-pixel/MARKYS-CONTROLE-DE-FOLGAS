@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700;800&display=swap');
 /* MARKYS RH V2: isolated visual layer. */
 :root{--bg:#edf7f6;--surface:#fff;--surface2:#f4faf9;--ink:#192d38;--muted:#49666c;--navy:#194b50;--blue:#087e75;--accent:#087e75;--line:#d6e8e5;--selected:#d8f5ed;--shadow:0 8px 28px #184e5010}
 body{font-size:13px;line-height:1.5}
@@ -110,3 +111,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #dashboard #book-dots .book-dot[aria-current=true]{outline:none;box-shadow:inset 0 3px #388c83;min-height:42px;font-weight:750}
 #dashboard .book-controls{justify-content:space-between}
 @media(max-width:700px){#dashboard #book-dots{margin-left:28px;gap:3px;order:0;width:auto}#dashboard #book-dots .book-dot{padding:6px 7px!important;font-size:10px;min-height:29px}}
+
+/* V8 typography */
+body, input, select, textarea, button, table {font-family:Inter,'Segoe UI',sans-serif!important}
+h1,h2,h3,h4,.unit-heading,.book-top,.book-dot,.sidebar button,.sidebar a,.login-art,.section-heading {font-family:Poppins,'Segoe UI',sans-serif!important}
+h1,h2,h3 {letter-spacing:-.035em}
+#dashboard #book-dots .book-dot {font-family:Poppins,'Segoe UI',sans-serif!important;font-weight:500}
