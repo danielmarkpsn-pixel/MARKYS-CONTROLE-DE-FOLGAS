@@ -7,24 +7,18 @@ from sqlalchemy.orm import Session
 from .database import get_db
 from .models import Employee
 from .expansion_models import CalendarNotice
-from .expansion_reports import collect
 
 class NoticeIn(BaseModel):
     event_date: date
     title: str = Field(min_length=1,max_length=160)
     description: str | None = Field(default=None,max_length=4000)
-    kind: str = Field(default="LEMBRETE",pattern="^(AVISO|LEMBRETE)$")
+    kind: str = Field(default="LEMBRETE",pattern="^(AVISO|LEMBRETE|COMEMORATIVA)$")
 
 def notice_dict(n):
     return dict(id=n.id,kind=n.kind,title=n.title,description=n.description,start=n.event_date,end=n.event_date,editable=True)
 
 def calendar_events(db,unit,start,end):
-    groups=collect(db,unit,start,end)
     events=[]
-    for key,rows in groups.items():
-        for r in rows:
-            final=r["data_final"] if key=="ferias" else r["retorno_previsto"]-timedelta(days=1) if key=="licencas" else r["data_inicio"]
-            events.append(dict(id=r["id"],kind=key.upper(),title=r["funcionario"],employee_id=None,start=r["data_inicio"],end=final,editable=False,status=r.get("situacao"),detail=r.get("tipo")))
     employees=db.scalars(select(Employee).where(Employee.access_unit_id==unit,Employee.active.is_(True),Employee.birth_date.is_not(None))).all()
     for employee in employees:
         for year in range(start.year,end.year+1):
