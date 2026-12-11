@@ -70,7 +70,7 @@ async def security_headers(request: Request, call_next):
     if response is None:
         response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN" if request.url.path == "/static/retro-player.html" else "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     if APP_ENV == "production":
@@ -1119,3 +1119,6 @@ for module in (expansion_reports, report_exports, expansion_dashboard):
 
 
 
+
+from . import play_retro
+app.include_router(play_retro.build_router(current_user))
