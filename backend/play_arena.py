@@ -1,0 +1,57 @@
+from datetime import datetime, timedelta
+from typing import Literal
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, Field
+from sqlalchemy import text
+from sqlalchemy.orm import Session
+from .database import get_db
+from .models import User
+
+class Challenge(BaseModel):
+    game: Literal["chess", "checkers"]
+    opponent: int | None = Field(default=None, gt=0)
+
+def build_router(current_user, employee_scope):
+    router = APIRouter(prefix="/api/play/arena")
+    def scope(db, request, user):
+        return employee_scope(db, request, user)
+    def execute(db, sql, **params):
+        return db.execute(text(sql), params)
+    @router.get("")
+    def lobby(request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+        unit = scope(db, request, user)
+        now = datetime.utcnow()
+        execute(db, "INSERT INTO play_presence (user_id, unit_id, seen_at) VALUES (:u,:unit,:now) ON CONFLICT (user_id) DO UPDATE SET unit_id=excluded.unit_id, seen_at=excluded.seen_at", u=user.id, unit=unit, now=now)
+        players = execute(db, "SELECT p.user_id FROM play_presence p JOIN users u ON u.id=p.user_id WHERE p.unit_id=:unit AND p.seen_at>=:cutoff AND p.user_id<>:u AND u.active=true ORDER BY p.user_id LIMIT 100", unit=unit, cutoff=now-timedelta(seconds=45), u=user.id).mappings().all()
+        rows = execute(db, "SELECT id, game, creator_id, opponent_id, status FROM play_duels WHERE unit_id=:unit AND ((status='waiting' AND expires_at>:now AND (opponent_id IS NULL OR opponent_id=:u OR creator_id=:u)) OR (status='accepted' AND (creator_id=:u OR opponent_id=:u))) ORDER BY id DESC LIMIT 100", unit=unit, now=now, u=user.id).mappings().all()
+        db.commit()
+        return {"me":user.id,"players":[dict(p) for p in players],"duels":[dict(x) for x in rows]}
+    @router.post("")
+    def create(payload: Challenge, request: Request, user: User = Depends(current_user), db: Session = Depends(get_db)):
+        unit = scope(db, request, user)
+        now = datetime.utcnow()
+        if payload.opponent is not None:
+            valid = execute(db, "SELECT p.user_id FROM play_presence p JOIN users u ON u.id=p.user_id WHERE p.user_id=:o AND p.unit_id=:unit AND p.seen_at>=:cutoff AND u.active=true", o=payload.opponent, unit=unit, cutoff=now-timedelta(seconds=45)).first()
+            if not valid or payload.opponent==user.id:
+                raise HTTPException(400,"Adversário indisponível")
+        execute(db, "SELECT id FROM users WHERE id=:u FOR UPDATE", u=user.id)
+        if execute(db, "SELECT id FROM play_duels WHERE creator_id=:u AND unit_id=:unit AND status='waiting' AND expires_at>:now", u=user.id, unit=unit, now=now).first():
+            raise HTTPException(409,"Já existe um desafio aguardando")
+        row=execute(db, "INSERT INTO play_duels (unit_id,game,creator_id,opponent_id,status,expires_at) VALUES (:unit,:game,:u,:o,'waiting',:expiry) RETURNING id", unit=unit,game=payload.game,u=user.id,o=payload.opponent,expiry=now+timedelta(minutes=10)).first()
+        db.commit()
+        return {"id":row[0]}
+    @router.post("/{duel_id}/accept")
+    def accept(duel_id:int, request:Request, user:User=Depends(current_user), db:Session=Depends(get_db)):
+        unit=scope(db,request,user)
+        row=execute(db,"UPDATE play_duels SET status='accepted', opponent_id=:u WHERE id=:id AND unit_id=:unit AND status='waiting' AND expires_at>:now AND creator_id<>:u AND (opponent_id IS NULL OR opponent_id=:u) RETURNING id",u=user.id,id=duel_id,unit=unit,now=datetime.utcnow()).first()
+        if not row: raise HTTPException(409,"Desafio indisponível")
+        db.commit()
+        return {"id":row[0]}
+    @router.post("/{duel_id}/cancel")
+    def cancel(duel_id:int, request:Request, user:User=Depends(current_user), db:Session=Depends(get_db)):
+        unit=scope(db,request,user)
+        row=execute(db,"UPDATE play_duels SET status='cancelled' WHERE id=:id AND unit_id=:unit AND ((status='waiting' AND creator_id=:u) OR (status='accepted' AND (creator_id=:u OR opponent_id=:u))) RETURNING id",id=duel_id,unit=unit,u=user.id).first()
+        if not row: raise HTTPException(409,"Desafio indisponível")
+        db.commit()
+        return {"id":row[0]}
+    return router
