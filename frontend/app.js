@@ -3,7 +3,7 @@ const canOperate = () => ["admin","usuario"].includes(window.__role);
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(path, options={}) {
-  const response = await fetch(path, {credentials:"same-origin", ...options,
+  const response = await fetch(path, {credentials:"same-origin", cache:"no-store", ...options,
     headers:{"Content-Type":"application/json", ...(options.headers||{})}});
   const data = response.headers.get("content-type")?.includes("application/json") ? await response.json() : null;
   if (!response.ok) throw new Error(data?.detail || "Falha na solicitação");
@@ -80,6 +80,49 @@ async function boot() {
     setEmployeeMode(false); resetBatch(); $("#batch-file").value=""; setHomePanel(); await refresh();
   }
 }
+let dashboardVersion=0;
+async function refreshDashboard(){
+ const token=++dashboardVersion;
+ try {
+  const now=new Date();const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
+  const [employees,dashboardHistory]=await Promise.all([api("/api/employees"),api("/api/history")]);
+  if(token!==dashboardVersion||!window.__username)return;
+  const todays=dashboardHistory.filter(h=>h.leave_date===today);
+  const offIds=new Set(todays.map(h=>Number(h.employee_id)));
+  $("#metric-total").textContent=employees.length;
+  $("#metric-active").textContent=employees.filter(e=>e.active&&!offIds.has(Number(e.id))).length;
+  $("#metric-month").textContent=dashboardHistory.filter(h=>String(h.leave_date).startsWith(today.slice(0,7))).length;
+  if($("#today-leaves"))$("#today-leaves").innerHTML=todays.length?todays.map(x=>'<article class="person-row"><span class="person-avatar">'+esc((x.employee||"?").trim().charAt(0).toUpperCase())+'</span><div><strong>'+esc(x.employee)+'</strong><small>'+esc(x.category||"Equipe")+' · '+esc(x.shift||"Folga")+'</small></div><span class="person-tag">De folga</span></article>').join(""):'<div class="dashboard-empty"><strong>Nenhuma folga programada para hoje</strong><p>Todos os funcionários estão disponíveis.</p></div>';
+  try {
+    const daily=await api("/api/expanded-dashboard?reference="+encodeURIComponent(today));
+    if(token!==dashboardVersion||!window.__username)return;
+    $("#metric-active").textContent=daily.available;
+    const renderDaily=(selector,rows,tag,empty,detail)=> {
+      const el=$(selector); if(!el)return;
+      el.innerHTML=rows.length?rows.map(x=>'<article class="person-row"><span class="person-avatar">'+esc((x.employee||"?").charAt(0))+'</span><div><strong>'+esc(x.employee)+'</strong><small>'+esc(x.category||"Equipe")+' · '+esc(detail(x))+'</small></div><span class="person-tag">'+esc(tag)+'</span></article>').join(""):'<div class="dashboard-empty"><strong>'+esc(empty)+'</strong></div>';
+    };
+    const brDate=d=>String(d||"").split("-").reverse().join("/");
+    renderDaily("#today-vacations",daily.vacations,"De férias","Nenhum funcionário de férias hoje.",x=>"Até "+brDate(x.end));
+    renderDaily("#today-licenses",daily.licenses,"De licença","Nenhum funcionário de licença hoje.",x=>"Retorno: "+brDate(x.expected_return));
+    $("#today-notices").innerHTML=daily.notices.length?daily.notices.map(n=>'<article class="person-row"><div><strong>'+esc(n.title)+'</strong><small>'+esc(n.kind+' · '+String(n.event_date||'').split('-').reverse().join('/'))+'</small><p>'+esc(n.description||"")+'</p></div></article>').join(""):'<div class="dashboard-empty"><strong>Nenhum aviso ou lembrete neste mês.</strong></div>';
+    if(!todays.length) $("#today-leaves").innerHTML='<div class="dashboard-empty"><strong>Nenhuma folga programada para hoje.</strong></div>';
+  } catch(error) {
+    if(token!==dashboardVersion||!window.__username)return;
+    $("#metric-active").textContent="—";
+    for(const selector of ["#today-vacations","#today-licenses","#today-notices"]) if($(selector))$(selector).textContent="Não foi possível carregar os dados.";
+  }
+  const birthdays=employees.filter(e=>e.active&&e.birth_date&&e.birth_date.slice(5)===today.slice(5)).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
+  if($("#today-birthdays"))$("#today-birthdays").innerHTML=birthdays.length?birthdays.map(x=>'<article class="person-row birthday-row"><span class="person-avatar birthday-avatar">🎉</span><div><strong>'+esc(x.name)+'</strong><small>'+esc(x.category||"Nossa equipe")+'</small><p class="birthday-message">🎂 Parabéns pelo seu dia! Que seu novo ciclo seja repleto de saúde, alegria e conquistas!</p></div></article>').join(""):'<div class="dashboard-empty"><strong>Nenhum aniversariante hoje</strong></div>';
+
+ } catch(error){
+ if(token!==dashboardVersion||!window.__username)return;
+ for(const id of ["#metric-total","#metric-active","#metric-month"]) if($(id))$(id).textContent="—";
+ for(const id of ["#today-leaves","#today-birthdays","#today-vacations","#today-licenses","#today-notices"]) if($(id))$(id).textContent="Não foi possível atualizar os dados.";
+ }
+}
+function dashboardVisible(){return !!window.__username&&$("#dashboard")?.classList.contains("active")&&!document.hidden}
+document.addEventListener("visibilitychange",()=>{if(dashboardVisible())refreshDashboard()});
+setInterval(()=>{if(dashboardVisible())refreshDashboard()},60000);
 async function refresh() {
  try {
   const [employees,types,grants,balances,history,limits,lookups]=await Promise.all([
@@ -106,32 +149,7 @@ async function refresh() {
   if($("#employee-requests-table"))renderRequestPage(employeeHistory,selectedEmployee);
   if($("#employee-expired-table"))table("#employee-expired-table",["Descrição","Data do evento","Data de validade","Quantidade"],employeeGrants.filter(g=>g.expired).map(g=>[g.description||g.leave_type,g.event_date,g.valid_until,g.available_amount]));
   if($("#available-table")) renderAvailablePage(balances);
-  const now=new Date();const today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,"0"),String(now.getDate()).padStart(2,"0")].join("-");
-  const dashboardHistory=await api("/api/history");
-  const todays=dashboardHistory.filter(h=>h.leave_date===today);
-  const offIds=new Set(todays.map(h=>Number(h.employee_id)));
-  $("#metric-total").textContent=employees.length;
-  $("#metric-active").textContent=employees.filter(e=>e.active&&!offIds.has(Number(e.id))).length;
-  $("#metric-month").textContent=dashboardHistory.filter(h=>String(h.leave_date).startsWith(today.slice(0,7))).length;
-  if($("#today-leaves"))$("#today-leaves").innerHTML=todays.length?todays.map(x=>'<article class="person-row"><span class="person-avatar">'+esc((x.employee||"?").trim().charAt(0).toUpperCase())+'</span><div><strong>'+esc(x.employee)+'</strong><small>'+esc(x.category||"Equipe")+' · '+esc(x.shift||"Folga")+'</small></div><span class="person-tag">De folga</span></article>').join(""):'<div class="dashboard-empty"><strong>Nenhuma folga programada para hoje</strong><p>Todos os funcionários estão disponíveis.</p></div>';
-  try {
-    const daily=await api("/api/expanded-dashboard?reference="+encodeURIComponent(today));
-    $("#metric-active").textContent=daily.available;
-    const renderDaily=(selector,rows,tag,empty,detail)=> {
-      const el=$(selector); if(!el)return;
-      el.innerHTML=rows.length?rows.map(x=>'<article class="person-row"><span class="person-avatar">'+esc((x.employee||"?").charAt(0))+'</span><div><strong>'+esc(x.employee)+'</strong><small>'+esc(x.category||"Equipe")+' · '+esc(detail(x))+'</small></div><span class="person-tag">'+esc(tag)+'</span></article>').join(""):'<div class="dashboard-empty"><strong>'+esc(empty)+'</strong></div>';
-    };
-    const brDate=d=>String(d||"").split("-").reverse().join("/");
-    renderDaily("#today-vacations",daily.vacations,"De férias","Nenhum funcionário de férias hoje.",x=>"Até "+brDate(x.end));
-    renderDaily("#today-licenses",daily.licenses,"De licença","Nenhum funcionário de licença hoje.",x=>"Retorno: "+brDate(x.expected_return));
-    $("#today-notices").innerHTML=daily.notices.length?daily.notices.map(n=>'<article class="person-row"><div><strong>'+esc(n.title)+'</strong><small>'+esc(n.kind+' · '+String(n.event_date||'').split('-').reverse().join('/'))+'</small><p>'+esc(n.description||"")+'</p></div></article>').join(""):'<div class="dashboard-empty"><strong>Nenhum aviso ou lembrete neste mês.</strong></div>';
-    if(!todays.length) $("#today-leaves").innerHTML='<div class="dashboard-empty"><strong>Nenhuma folga programada para hoje.</strong></div>';
-  } catch(error) {
-    $("#metric-active").textContent="—";
-    for(const selector of ["#today-vacations","#today-licenses","#today-notices"]) if($(selector))$(selector).textContent="Não foi possível carregar os dados.";
-  }
-  const birthdays=employees.filter(e=>e.active&&e.birth_date&&e.birth_date.slice(5)===today.slice(5)).sort((a,b)=>a.name.localeCompare(b.name,"pt-BR"));
-  if($("#today-birthdays"))$("#today-birthdays").innerHTML=birthdays.length?birthdays.map(x=>'<article class="person-row birthday-row"><span class="person-avatar birthday-avatar">🎉</span><div><strong>'+esc(x.name)+'</strong><small>'+esc(x.category||"Nossa equipe")+'</small><p class="birthday-message">🎂 Parabéns pelo seu dia! Que seu novo ciclo seja repleto de saúde, alegria e conquistas!</p></div></article>').join(""):'<div class="dashboard-empty"><strong>Nenhum aniversariante hoje</strong></div>';
+  await refreshDashboard();
   fillSelect("#leave-employee-filter",employees.filter(e=>e.active&&e.name.toLocaleLowerCase("pt-BR").includes($("#leave-employee-search").value.trim().toLocaleLowerCase("pt-BR"))),e=>e.name,"Selecione funcionário");
 
   fillSelect("#bank-employee",employees.filter(e=>e.active),e=>e.name);
@@ -259,7 +277,7 @@ submit("#user-form","/api/admin/accounts",v=>({cpf:v.cpf,password:v.password,uni
 submit("#access-unit-form","/api/admin/units",v=>({name:v.name}),refresh);
 $("#owner-unit-select").addEventListener("change",async ev=>{
   const id=Number(ev.target.value); if(!id)return;
-  try{await api("/api/admin/select-unit",{method:"POST",body:JSON.stringify({unit_id:id})});document.querySelectorAll("#app-content form").forEach(f=>f.reset());document.querySelectorAll("#app-content input[type=hidden]").forEach(e=>e.value="");for(const panel of ["exp-vac","exp-lic","exp-rep","exp-cal"]){document.querySelectorAll("#"+panel+" .table-wrap").forEach(e=>e.replaceChildren())}await boot();notify("Unidade alterada com sucesso.")}catch(e){notify(e.message,true)}
+  ++dashboardVersion;try{await api("/api/admin/select-unit",{method:"POST",body:JSON.stringify({unit_id:id})});document.querySelectorAll("#app-content form").forEach(f=>f.reset());document.querySelectorAll("#app-content input[type=hidden]").forEach(e=>e.value="");for(const panel of ["exp-vac","exp-lic","exp-rep","exp-cal"]){document.querySelectorAll("#"+panel+" .table-wrap").forEach(e=>e.replaceChildren())}await boot();notify("Unidade alterada com sucesso.")}catch(e){notify(e.message,true)}
 });
 const rememberedLogin=localStorage.getItem("markys_remembered_login")||"";
 $("#login-cpf").value=rememberedLogin;
@@ -278,8 +296,8 @@ $("#forgot-password-link").addEventListener("click",ev=>{ev.preventDefault();$("
 $("#register-link").addEventListener("click",ev=>{ev.preventDefault();$("#registration-area").classList.toggle("hidden");if(!$("#registration-area").classList.contains("hidden"))$("#registration-area").scrollIntoView({behavior:"smooth",block:"nearest"});});
 $("#registration-form").addEventListener("submit",async ev=>{ev.preventDefault();const v=Object.fromEntries(new FormData(ev.currentTarget).entries());const cpf=v.cpf.replace(/\D/g,"");if(v.password!==v.confirm_password){$("#registration-error").textContent="As senhas não conferem.";return;}try{await api("/api/auth/register",{method:"POST",body:JSON.stringify({cpf,password:v.password,confirm_password:v.confirm_password})});$("#login-cpf").value=cpf;$("#registration-form").reset();$("#registration-area").classList.add("hidden");$("#login-error").textContent="Cadastro realizado. Entre com seu CPF e senha.";$("#login-error").classList.remove("error");$("#login-error").style.color="#176b42";}catch(e){$("#registration-error").textContent=e.message;}});
 $("#admin-password-form").addEventListener("submit",async ev=>{ev.preventDefault();const formElement=ev.currentTarget;const v=Object.fromEntries(new FormData(formElement).entries());if(v.new_password!==v.confirm_password){$("#password-change-message").textContent="A confirmação da nova senha não confere." ;$("#password-change-message").classList.remove("hidden");return;}try{await api("/api/auth/change-password",{method:"POST",body:JSON.stringify({current_password:v.current_password,new_password:v.new_password,confirm_password:v.confirm_password})});formElement.reset();$("#password-change-message").textContent="Senha administrativa alterada com sucesso." ;$("#password-change-message").classList.remove("hidden");}catch(e){$("#password-change-message").textContent=e.message;$("#password-change-message").classList.remove("hidden");}});
-$("#logout").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST"});}finally{window.__username=null;window.__role=null;$("#login-form").reset();$("#login-error").textContent="";$("#app-content").classList.add("hidden");$("#login-panel").classList.remove("hidden");$("#logout").classList.add("hidden");$("#status").textContent="Acesso restrito";document.querySelectorAll(".panel,.tab").forEach(x=>x.classList.remove("active"));$("#login-panel").classList.add("active");$("#login-cpf").focus();}});
-document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{if(b.dataset.panel==="users" && window.__role!=="admin")return;if(!$("#"+b.dataset.panel))return;document.querySelectorAll(".tab,.panel").forEach(x=>x.classList.remove("active"));b.classList.add("active");$("#"+b.dataset.panel).classList.add("active");if(b.dataset.panel==="leave-center"){if($("#leave-employee-filter"))$("#leave-employee-filter").value="";if($("#leave-employee-search"))$("#leave-employee-search").value="";document.querySelector('[data-leave-view="manage"]').click();refresh();}}));
+$("#logout").addEventListener("click",async()=>{try{await api("/api/auth/logout",{method:"POST"});}finally{++dashboardVersion;window.__username=null;window.__role=null;$("#login-form").reset();$("#login-error").textContent="";$("#app-content").classList.add("hidden");$("#login-panel").classList.remove("hidden");$("#logout").classList.add("hidden");$("#status").textContent="Acesso restrito";document.querySelectorAll(".panel,.tab").forEach(x=>x.classList.remove("active"));$("#login-panel").classList.add("active");$("#login-cpf").focus();}});
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>{if(b.dataset.panel==="users" && window.__role!=="admin")return;if(!$("#"+b.dataset.panel))return;document.querySelectorAll(".tab,.panel").forEach(x=>x.classList.remove("active"));b.classList.add("active");$("#"+b.dataset.panel).classList.add("active");if(b.dataset.panel==="dashboard")refreshDashboard();if(b.dataset.panel==="leave-center"){if($("#leave-employee-filter"))$("#leave-employee-filter").value="";if($("#leave-employee-search"))$("#leave-employee-search").value="";document.querySelector('[data-leave-view="manage"]').click();refresh();}}));
 $("#refresh")?.addEventListener("click",refresh);
 $("#expired-refresh").addEventListener("click",refresh);
 
