@@ -69,7 +69,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #dashboard .book-pages .dashboard-card{min-height:220px;margin:0;padding:22px;background:linear-gradient(90deg,#eaf6f2 0,#fff 5%,#fff 95%,#f2faf8 100%)!important;border-radius:5px 16px 16px 5px;box-shadow:3px 4px 0 #e3f0ed,6px 7px 0 #f0f7f5;transform-origin:left center}
 .book-pages [hidden]{display:none!important}
 #dashboard .book-pages .dashboard-card-heading h2{font-size:21px}#dashboard .book-pages .dashboard-card-heading p{font-size:12px}#dashboard .book-pages .dashboard-empty{min-height:115px}#dashboard .book-pages .dashboard-empty strong{font-size:15px}
-.book-controls{margin-top:18px}#book-dots{display:flex;gap:5px}.book-dot{padding:6px 10px!important;min-width:30px}.book-dot[aria-current=true]{background:#b8efdc!important;color:#17494b!important}
+.book-controls{margin-top:18px}#book-dots{display:flex;gap:5px}.book-dot{padding:6px 10px!important;min-width:30px}.book-dot[aria-current=true]{color:#17494b!important}
 .book-turn-forward{animation:bookForward .55s ease both}.book-turn-back{animation:bookBack .55s ease both}
 @keyframes bookForward{from{transform:rotateY(-75deg);opacity:.35}to{transform:rotateY(0);opacity:1}}@keyframes bookBack{from{transform:rotateY(65deg);opacity:.35}to{transform:rotateY(0);opacity:1}}
 @media(prefers-reduced-motion:reduce){.book-turn-forward,.book-turn-back{animation:none}}
@@ -92,3 +92,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 #dashboard .book-pages::after{display:none}
 #dashboard .book-pages .dashboard-card{padding-left:35px;border-radius:4px 14px 14px 4px;box-shadow:3px 3px 0 #e1e9e3,5px 5px 0 #f5f8f3,7px 7px 0 #d6e5df;transform-origin:left center}
 @media(max-width:700px){#dashboard .book-pages{padding-left:26px;background:linear-gradient(90deg,#e4eee9,#f7fbf8 24px,transparent 24px)}#dashboard .book-pages::before{width:42px;background-size:42px 25px}#dashboard .book-pages .dashboard-card{padding-left:23px}}
+
+/* V6: notebook subject tabs. */
+#book-dots{flex-wrap:wrap;justify-content:center;gap:5px}
+#dashboard #book-dots .book-dot{font-size:11px;padding:8px 12px!important;border-radius:8px 8px 3px 3px;border:1px solid #b8d9d3;box-shadow:0 2px 3px #164e5010;color:#244e50}
+#dashboard #book-dots .book-dot:nth-child(1){background:#c9eee5}
+#dashboard #book-dots .book-dot:nth-child(2){background:#f5dce8}
+#dashboard #book-dots .book-dot:nth-child(3){background:#d5e9fa}
+#dashboard #book-dots .book-dot:nth-child(4){background:#f8e5c9}
+#dashboard #book-dots .book-dot:nth-child(5){background:#e5def5}
+#dashboard #book-dots .book-dot[aria-current=true]{outline:2px solid #388c83;outline-offset:1px;font-weight:750}
+@media(max-width:700px){#dashboard #book-dots .book-dot{padding:6px 8px!important;font-size:10px}}
