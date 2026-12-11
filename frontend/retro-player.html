@@ -1,3 +1,97 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MARKYS Retro</title><style>html,body,#game{margin:0;width:100%;height:100%;background:#eaf5ef}#message{font:16px system-ui;padding:16px;color:#24564e}</style></head><body><div id="message">Carregando emulador…</div><div id="game"></div><script>
-(async()=>{try{const id=new URLSearchParams(location.search).get('id');if(!/^[a-f0-9]{64}$/.test(id))throw Error('Jogo inválido');const res=await fetch('/api/play/retro/'+id+'/launch',{credentials:'same-origin'});if(!res.ok)throw Error('Jogo indisponível');const game=await res.json();window.EJS_player='#game';window.EJS_core='snes9x';window.EJS_gameUrl=game.url;window.EJS_gameName=game.title;window.EJS_pathtodata='/static/emulator/data/';window.EJS_startOnLoaded=true;const script=document.createElement('script');script.src=window.EJS_pathtodata+'loader.js';script.onerror=()=>document.getElementById('message').textContent='Não foi possível carregar o emulador.';script.onload=()=>document.getElementById('message').remove();document.body.append(script)}catch(e){document.getElementById('message').textContent=e.message}})();
-</script></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Super Nintendo · MARKYS PLAY</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;font:15px system-ui,sans-serif;background:#eaf6f2;color:#23534e}
+#game{width:100%;min-height:70vh}#panel{margin:14px auto;max-width:640px;padding:18px;border:1px solid #b1ddd2;border-radius:16px;background:white;box-shadow:0 6px 22px #1a756c14}h1{font-size:19px;margin:0 0 9px}p{line-height:1.5}#message{margin:12px 0;padding:12px;border-radius:9px;background:#e2f4ef}#message.error{background:#fff0e8;color:#842d22}
+button{cursor:pointer;border:0;border-radius:10px;background:#4bb5a6;color:#073b37;padding:11px 15px;font-weight:750}button:disabled{opacity:.55;cursor:wait}
+#picker{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden}#tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+small{color:#52716c}#game:not(:empty)~#panel{display:none}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<section id="panel">
+<h1>Super Nintendo · MARKYS PLAY</h1>
+<p id="message" role="status" aria-live="polite">Preparando emulador...</p>
+<div id="tools">
+<input id="picker" type="file" accept=".sfc,.smc">
+<button type="button" id="choose">Abrir ROM local (.sfc/.smc)</button>
+<button type="button" id="retry" hidden>Tentar novamente</button>
+</div>
+<p><small>Arquivos locais são usados somente neste navegador e não são enviados ao servidor. Use apenas jogos cuja utilização você tenha autorização.</small></p>
+</section>
+<script>
+(()=>{'use strict';
+const gameEl=document.getElementById('game'),panel=document.getElementById('panel');
+const message=document.getElementById('message'),picker=document.getElementById('picker');
+const choose=document.getElementById('choose'),retry=document.getElementById('retry');
+const path='/static/emulator/data/';
+let loading=false,romUrl=null;
+function show(text,isError=false){message.textContent=text;message.classList.toggle('error',isError);panel.hidden=false}
+function fail(text){show(text,true);retry.hidden=!new URLSearchParams(location.search).get('id')}
+async function checkAssets(){
+for(const resource of ['loader.js','cores/snes9x-wasm.data']){
+const res=await fetch(path+resource,{method:'HEAD',cache:'no-store',credentials:'same-origin'});
+if(!res.ok)throw Error('Arquivo do emulador ausente: '+resource+' (HTTP '+res.status+').');
+}}
+async function start(blob,title){
+if(loading)return;loading=true;choose.disabled=true;retry.disabled=true;
+try{
+show('Verificando os arquivos do núcleo Snes9x...');
+await checkAssets();
+if(!blob||!blob.size)throw Error('Arquivo de jogo vazio ou inválido.');
+if(blob.size>32*1024*1024)throw Error('ROM acima do limite de 32 MB para carregamento local.');
+if(romUrl)URL.revokeObjectURL(romUrl);
+romUrl=URL.createObjectURL(blob);
+window.EJS_player='#game';
+window.EJS_core='snes';
+window.EJS_gameUrl=romUrl;
+window.EJS_gameName=title||'Super Nintendo';
+window.EJS_pathtodata=path;
+window.EJS_startOnLoaded=false;
+window.EJS_language='pt-BR';
+show('Emulador carregando. Use o botão de início quando aparecer.');
+const script=document.createElement('script');
+script.src=path+'loader.js';
+script.onerror=()=>fail('Não foi possível iniciar o carregador local do emulador.');
+document.body.append(script);
+}catch(err){fail(err.message||'Falha ao iniciar o emulador.');}
+finally{loading=false;choose.disabled=false;retry.disabled=false}
+}
+async function launch(){
+if(loading)return;
+const id=new URLSearchParams(location.search).get('id');
+if(!id)return show('Escolha uma ROM .sfc ou .smc do seu dispositivo para jogar.');
+if(!/^[a-f0-9]{64}$/.test(id))return fail('Identificador de jogo inválido.');
+show('Localizando jogo no catálogo R2...');
+let info;
+try{
+const res=await fetch('/api/play/retro/'+id+'/launch',{credentials:'same-origin',cache:'no-store'});
+if(!res.ok)throw Error('Catálogo ou sessão indisponível (HTTP '+res.status+').');
+info=await res.json();
+}catch(err){return fail(err.message||'Não foi possível localizar o jogo.')}
+try{
+show(info.delivery==='r2'?'Baixando ROM do Cloudflare R2...':'Baixando ROM pelo MARKYS RH...');
+const resp=await fetch(info.url,{cache:'no-store',credentials:info.delivery==='same-origin'?'same-origin':'omit'});
+if(!resp.ok)throw Error('Não foi possível baixar a ROM (HTTP '+resp.status+').');
+const blob=await resp.blob();
+await start(blob,info.title);
+}catch(err){
+const hint=info.delivery==='r2'?'Falha na transferência direta pelo R2. Verifique CORS do bucket, acesso e conexão. Como alternativa, abra uma ROM local. ':'Falha na transferência da ROM pelo servidor MARKYS RH. ';
+fail(hint+(err.message||'Erro de rede.'));
+}
+}
+choose.addEventListener('click',()=>picker.click());
+picker.addEventListener('change',()=>{const f=picker.files&&picker.files[0];if(!f)return;
+if(!/\.(sfc|smc)$/i.test(f.name)){fail('Selecione um arquivo .sfc ou .smc.');return}
+start(f,f.name.replace(/\.(sfc|smc)$/i,''));});
+retry.addEventListener('click',()=>{retry.hidden=true;launch()});
+if(new URLSearchParams(location.search).has('local'))show('Selecione um arquivo Super Nintendo do seu dispositivo.');
+else launch();
+})();
+</script>
+</body></html>

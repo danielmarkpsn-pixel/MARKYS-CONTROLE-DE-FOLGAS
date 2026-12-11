@@ -3,7 +3,7 @@ import hashlib
 from pathlib import PurePosixPath
 import base64
 import binascii
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 from botocore.exceptions import ClientError
@@ -25,7 +25,7 @@ def build_router(current_user):
                 for obj in page.get("Contents",[]):
                     key=obj["Key"]
                     if not key.lower().endswith((".sfc",".smc")) or not obj.get("Size"): continue
-                    games.append({"id":hashlib.sha256(key.encode()).hexdigest(),"title":PurePosixPath(key).stem,"category":"Super Nintendo","rom_key":key})
+                    games.append({"id":hashlib.sha256(key.encode()).hexdigest(),"title":PurePosixPath(key).stem,"category":"Super Nintendo","rom_key":key,"rom_size":int(obj.get("Size",0))})
         except ClientError:
             raise HTTPException(502,"Não foi possível consultar o catálogo R2")
         return sorted(games,key=lambda g:g["title"].casefold())
@@ -35,12 +35,29 @@ def build_router(current_user):
         return row
     @router.get("")
     def catalog(user=Depends(current_user)):
-        return [{k:v for k,v in g.items() if k!="rom_key"} for g in library()]
+        return [{k:v for k,v in g.items() if k not in ("rom_key","rom_size")} for g in library()]
     @router.get("/{game_id}/launch")
     def launch(game_id:str,user=Depends(current_user),db=Depends(get_db)):
         row=game(db,game_id)
+        # Vercel's HTTP response limit is 4.5 MB. Proxy only smaller ROMs.
+        if row["rom_size"] <= 3 * 1024 * 1024:
+            return {"title":row["title"],"url":f"/api/play/retro/{game_id}/rom","delivery":"same-origin"}
         url=r2_client().generate_presigned_url("get_object",Params={"Bucket":bucket(),"Key":row["rom_key"]},ExpiresIn=300)
-        return {"title":row["title"],"url":url}
+        return {"title":row["title"],"url":url,"delivery":"r2"}
+    @router.get("/{game_id}/rom")
+    def rom(game_id:str,user=Depends(current_user),db=Depends(get_db)):
+        row=game(db,game_id)
+        if row["rom_size"] > 3 * 1024 * 1024:
+            raise HTTPException(413,"ROM acima do limite de transferência da Vercel; use o acesso direto ao R2 ou carregue um arquivo local")
+        try:
+            obj=r2_client().get_object(Bucket=bucket(),Key=row["rom_key"])
+            with obj["Body"] as stream:
+                content=stream.read(3 * 1024 * 1024 + 1)
+        except ClientError:
+            raise HTTPException(502,"Falha na transferência da ROM pelo Cloudflare R2")
+        if not content or len(content) > 3 * 1024 * 1024:
+            raise HTTPException(502,"ROM inválida ou excede o limite permitido")
+        return Response(content=content,media_type="application/octet-stream",headers={"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"})
     def save_key(user,game_id,slot):
         if not 1<=slot<=3: raise HTTPException(400,"Slot inválido")
         return f"retro/saves/{user.id}/{game_id}/{slot}.state"
