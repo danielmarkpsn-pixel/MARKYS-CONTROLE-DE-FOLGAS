@@ -7,5 +7,6 @@
   },
   "regions": [
     "gru1"
-  ]
+  ],
+  "buildCommand": "bash scripts/install-retro.sh"
 }
