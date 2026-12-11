@@ -205,14 +205,14 @@ async function loadEmployee(id) {
 }
 async function loadGrant(id) {
  const grant=(window.__grants||[]).find(g=>g.id===id);if(!grant)return;
- $("#leave-employee-filter").value=String(grant.employee_id);
+ $("#leave-employee-search").value="";const picker=$("#leave-employee-filter");fillSelect("#leave-employee-filter",(window.__employees||[]).filter(e=>e.active||e.id===grant.employee_id),e=>e.name,"Selecione funcionário");if(!Array.from(picker.options).some(o=>o.value===String(grant.employee_id)))picker.add(new Option(grant.employee,String(grant.employee_id)));picker.value=String(grant.employee_id);
  document.querySelector('[data-panel="leave-center"]').click();document.querySelector('[data-leave-view="manage"]').click();$("#grant-form").classList.remove("hidden");
  setForm($("#grant-form"),{id:grant.id,employee_id:grant.employee_id,leave_type_id:grant.leave_type_id,
    event_date:grant.event_date,quantity:grant.total_amount,description:grant.description||""});
- $("#grant-id").value=grant.id;$("#grant-save").textContent="Salvar folga";$("#grant-cancel-edit").classList.remove("hidden");
+ $("#grant-id").value=grant.id;$("#grant-employee-id").value=grant.employee_id;$("#grant-employee-name").value=grant.employee;$("#grant-employee-label").classList.remove("hidden");$("#grant-save").textContent="Salvar folga";$("#grant-cancel-edit").classList.remove("hidden");
  $("#grant-form").scrollIntoView({behavior:"smooth",block:"start"});
 }
-function clearGrantForm(){ $("#grant-form").reset();$("#grant-id").value="";$("#grant-save").textContent="Adicionar";$("#grant-cancel-edit").classList.add("hidden");}
+function clearGrantForm(){ $("#grant-form").reset();$("#grant-id").value="";$("#grant-employee-id").value="";$("#grant-employee-label").classList.add("hidden");$("#grant-save").textContent="Adicionar";$("#grant-cancel-edit").classList.add("hidden");}
 function submit(form,path,map,done=refresh) {
  $(form).addEventListener("submit",async ev=>{ev.preventDefault();const formElement=ev.currentTarget;const raw=Object.fromEntries(new FormData(formElement).entries());try{await api(path,{method:"POST",body:JSON.stringify(map(raw))});formElement.reset();await done();notify("Cadastro feito com sucesso.")}catch(e){notify(e.message,true)}});
 }
@@ -235,8 +235,8 @@ submit("#type-form","/api/leave-types",v=>({name:v.name,description:v.descriptio
 $("#grant-form").addEventListener("submit",async ev=>{
  ev.preventDefault();if(!canOperate())return;
  const raw=Object.fromEntries(new FormData(ev.currentTarget).entries());const id=raw.id;delete raw.id;
- const payload={...raw,employee_id:Number($("#leave-employee-filter").value),leave_type_id:Number(raw.leave_type_id),quantity:Number(raw.quantity),description:raw.description||null};
- try{await api(id?"/api/grants/"+id:"/api/grants",{method:id?"PUT":"POST",body:JSON.stringify(payload)});clearGrantForm();await refresh();notify("Folga salva com sucesso.")}catch(e){notify(e.message,true)}
+ const payload={...raw,employee_id:Number(id?raw.employee_id:$("#leave-employee-filter").value),leave_type_id:Number(raw.leave_type_id),quantity:Number(raw.quantity),description:raw.description||null};
+ if(!Number.isInteger(payload.employee_id)||payload.employee_id<=0){notify("Selecione um funcionário.",true);return;}try{await api(id?"/api/grants/"+id:"/api/grants",{method:id?"PUT":"POST",body:JSON.stringify(payload)});clearGrantForm();await refresh();notify("Folga salva com sucesso.")}catch(e){notify(e.message,true)}
 });
 $("#grant-cancel-edit").addEventListener("click",()=>{$("#grant-form").classList.add("hidden");clearGrantForm()});
 $("#leave-employee-filter").addEventListener("change",()=>refresh());

@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from botocore.exceptions import ClientError
 from .database import get_db
-from .documents import r2_client, r2_enabled
+from .r2_storage import r2_client, r2_enabled
 
 class SaveIn(BaseModel):
     content: str = Field(max_length=2796204)
